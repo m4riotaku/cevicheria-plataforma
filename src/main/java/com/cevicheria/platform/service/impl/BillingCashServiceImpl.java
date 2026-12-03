@@ -172,6 +172,6 @@ public class BillingCashServiceImpl implements BillingCashService {
     private MovementView movementView(CashMovement v) {
         return new MovementView(v.getId(), v.getBusiness().getId(), v.getBranch().getId(),
                 v.getFinancialAccount().getId(), v.getCashShift() == null ? null : v.getCashShift().getId(),
-                v.getType(), v.getAmount(), v.getConcept(), v.getOperationKey());
+                v.getType(), v.getAmount(), v.getConcept(), v.getOperationKey(), v.getRecordDate());
     }
 }
