@@ -7,6 +7,8 @@ import jakarta.persistence.EntityManager;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.HandlerMapping;
@@ -115,17 +117,28 @@ public class TenantGuardInterceptor implements HandlerInterceptor
 
     private final UsersAccessService access;
     private final EntityManager em;
+    private final TransactionTemplate readOnly;
 
-    public TenantGuardInterceptor(UsersAccessService access, EntityManager em)
+    public TenantGuardInterceptor(UsersAccessService access, EntityManager em, PlatformTransactionManager transactions)
     {
         this.access = access;
         this.em = em;
+        this.readOnly = new TransactionTemplate(transactions);
+        this.readOnly.setReadOnly(true);
     }
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
     {
         if (!(handler instanceof HandlerMethod)) return true;
+        // Las verificaciones navegan relaciones perezosas (membresía -> negocio, empleado, cuenta):
+        // necesitan una sesión de Hibernate abierta, por eso corren dentro de una transacción de lectura.
+        Boolean allowed = readOnly.execute(status -> enforce(request));
+        return Boolean.TRUE.equals(allowed);
+    }
+
+    private boolean enforce(HttpServletRequest request)
+    {
         String method = request.getMethod();
         if ("OPTIONS".equals(method)) return true;
         String path = request.getRequestURI().substring(request.getContextPath().length());
