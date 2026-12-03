@@ -31,12 +31,12 @@ public class BillingConfigurationServiceImpl implements BillingConfigurationServ
 
     @Override
     public List<AccountView> accounts(Long b, Long br) {
-        guard.write(b, br, "CONFIGURAR");
+        guard.writeAny(b, br, "COBRAR", "FACTURAR", "CONFIGURAR");
         return guard.byBranch(FinancialAccount.class, b, br).stream().map(this::accountView).toList();
     }
     @Override
     public AccountView account(Long b, Long br, Long id) {
-        guard.write(b, br, "CONFIGURAR");
+        guard.writeAny(b, br, "COBRAR", "FACTURAR", "CONFIGURAR");
         return accountView(guard.local(FinancialAccount.class, id, b, br,
                 FinancialAccount::getBusiness, FinancialAccount::getBranch));
     }
@@ -84,12 +84,12 @@ public class BillingConfigurationServiceImpl implements BillingConfigurationServ
 
     @Override
     public List<RegisterView> registers(Long b, Long br) {
-        guard.write(b, br, "CONFIGURAR");
+        guard.writeAny(b, br, "COBRAR", "FACTURAR", "CONFIGURAR");
         return guard.byBranch(CashRegister.class, b, br).stream().map(this::registerView).toList();
     }
     @Override
     public RegisterView register(Long b, Long br, Long id) {
-        guard.write(b, br, "CONFIGURAR");
+        guard.writeAny(b, br, "COBRAR", "FACTURAR", "CONFIGURAR");
         return registerView(guard.local(CashRegister.class, id, b, br,
                 CashRegister::getBusiness, CashRegister::getBranch));
     }
@@ -135,12 +135,12 @@ public class BillingConfigurationServiceImpl implements BillingConfigurationServ
 
     @Override
     public List<SeriesView> series(Long b, Long br) {
-        guard.write(b, br, "CONFIGURAR");
+        guard.writeAny(b, br, "COBRAR", "FACTURAR", "CONFIGURAR");
         return guard.byBranch(ReceiptSeries.class, b, br).stream().map(this::seriesView).toList();
     }
     @Override
     public SeriesView singleSeries(Long b, Long br, Long id) {
-        guard.write(b, br, "CONFIGURAR");
+        guard.writeAny(b, br, "COBRAR", "FACTURAR", "CONFIGURAR");
         return seriesView(guard.local(ReceiptSeries.class, id, b, br,
                 ReceiptSeries::getBusiness, ReceiptSeries::getBranch));
     }
