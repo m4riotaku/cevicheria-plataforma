@@ -238,8 +238,30 @@ public class BillingSalesServiceImpl implements BillingSalesService {
             guard.check(sum.add(v.getDeliveryFee()).compareTo(v.getTotal()) == 0,
                     "El total de los detalles no coincide con el comprobante");
         }
+        validateBuyer(v);
         v.changeStatus(SalesReceiptStates.EMITIDO);
         return receiptView(v);
+    }
+    /**
+     * Reglas de SUNAT para identificar al adquirente: la factura exige RUC válido y razón social; la boleta que
+     * supera S/ 700 exige nombre y documento de identidad.
+     */
+    private void validateBuyer(SalesReceipt v) {
+        SalesReceiptCustomerSnapshot buyer = em.find(SalesReceiptCustomerSnapshot.class,
+                new SalesReceiptCustomerSnapshotId(v.getBusiness().getId(), v.getBranch().getId(), v.getId()));
+        String type = v.getReceiptSeries().getType() == null ? "" : v.getReceiptSeries().getType().toUpperCase();
+        String document = buyer == null ? null : buyer.getDocumentNumber();
+        String name = buyer == null || buyer.getCustomerName() == null ? "" : buyer.getCustomerName().trim();
+        if ("FACTURA".equals(type)) {
+            guard.check(com.cevicheria.platform.util.PeruDocuments.isValidRuc(document),
+                    "La factura necesita un RUC válido del cliente");
+            guard.check(!name.isEmpty(), "La factura necesita la razón social del cliente");
+        } else if ("BOLETA".equals(type)
+                && v.getTotal().compareTo(com.cevicheria.platform.util.PeruDocuments.BOLETA_ID_THRESHOLD) > 0) {
+            guard.check(document != null && !document.isBlank() && !name.isEmpty()
+                            && !"CLIENTES VARIOS".equalsIgnoreCase(name),
+                    "La boleta supera S/ 700: SUNAT exige nombre y documento del cliente");
+        }
     }
     private SalesReceipt localReceipt(Long b, Long br, Long id) {
         return guard.local(SalesReceipt.class, id, b, br,

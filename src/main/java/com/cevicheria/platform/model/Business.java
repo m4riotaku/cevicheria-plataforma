@@ -91,6 +91,9 @@ public class Business {
         if (!normalized.matches("[0-9]+")) {
             throw new InvalidEntityDataException("El RUC solo admite dígitos numéricos");
         }
+        if (!com.cevicheria.platform.util.PeruDocuments.isValidRuc(normalized)) {
+            throw new InvalidEntityDataException("El RUC no es válido: revisa el prefijo y el dígito verificador");
+        }
         this.ruc = normalized;
     }
 
