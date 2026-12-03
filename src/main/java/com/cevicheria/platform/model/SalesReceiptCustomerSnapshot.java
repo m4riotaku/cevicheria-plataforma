@@ -67,6 +67,15 @@ public class SalesReceiptCustomerSnapshot {
         validateDocumentPair(this.documentType, this.documentNumber);
     }
 
+    /** Corrige los datos del cliente mientras el comprobante sigue en borrador. */
+    public void correct(String customerName, String documentType, String documentNumber, String address) {
+        changeCustomerName(customerName);
+        changeDocumentType(documentType);
+        changeDocumentNumber(documentNumber);
+        changeAddress(address);
+        validateDocumentPair(this.documentType, this.documentNumber);
+    }
+
     private void changeBusiness(Business business) {
         if (business == null) {
             throw new InvalidEntityDataException("El negocio es obligatorio");

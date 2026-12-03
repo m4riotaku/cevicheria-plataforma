@@ -388,9 +388,14 @@ public class BillingSalesServiceImpl implements BillingSalesService {
         guard.write(r.businessId(), r.branchId(), "FACTURAR");
         SalesReceipt receipt = localReceipt(r.businessId(), r.branchId(), r.salesReceiptId());
         guard.check(receipt.getStatus() == SalesReceiptStates.BORRADOR, "Solo se edita un borrador");
-        guard.conflict(em.find(SalesReceiptCustomerSnapshot.class,
-                        new SalesReceiptCustomerSnapshotId(r.businessId(), r.branchId(), r.salesReceiptId())) != null,
-                "El cliente ya está registrado");
+        SalesReceiptCustomerSnapshot current = em.find(SalesReceiptCustomerSnapshot.class,
+                new SalesReceiptCustomerSnapshotId(r.businessId(), r.branchId(), r.salesReceiptId()));
+        if (current != null) {
+            // El borrador ya tenía cliente (p. ej. un intento anterior fue rechazado): se corrige con los datos nuevos.
+            current.correct(r.customerName(), r.documentType(), r.documentNumber(), r.address());
+            em.flush();
+            return customerView(current);
+        }
         SalesReceiptCustomerSnapshot v = new SalesReceiptCustomerSnapshot(guard.business(r.businessId()),
                 guard.branch(r.businessId(), r.branchId()), receipt,
                 r.customerName(), r.documentType(), r.documentNumber(), r.address());
