@@ -1,6 +1,9 @@
 app:
   jwt:
     secret: ${JWT_SECRET}
+  cors:
+    # Orígenes permitidos para el frontend, separados por comas (vacío = mismo dominio).
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:}
 
 server:
   servlet:
@@ -14,11 +17,15 @@ spring:
   banner:
     location: classpath:banner.txt
   datasource:
-    url: jdbc:mysql://localhost:3306/cevicheria
+    # Las credenciales se leen del entorno; no se guardan contraseñas en el repositorio.
+    url: ${DB_URL:jdbc:mysql://localhost:3306/cevicheria}
     driver-class-name: com.mysql.cj.jdbc.Driver
-    username: root
-    password: 1234
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:}
 
   jpa:
+    # El servidor usa MariaDB: con el dialecto de MySQL, los bloqueos generan "FOR UPDATE OF",
+    # que MariaDB no acepta, y fallan cobros, confirmaciones y pagos.
+    database-platform: ${DB_DIALECT:org.hibernate.dialect.MariaDBDialect}
     hibernate:
       ddl-auto: none

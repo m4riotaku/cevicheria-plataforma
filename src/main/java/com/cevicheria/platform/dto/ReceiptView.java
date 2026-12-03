@@ -14,5 +14,10 @@ public record ReceiptView(
         BigDecimal subtotal,
         BigDecimal discount,
         BigDecimal tax,
-        BigDecimal total
+        BigDecimal total,
+        BigDecimal deliveryFee,
+        java.time.LocalDateTime recordDate,
+        String customerName,
+        String customerDocumentType,
+        String customerDocumentNumber
 ) {}

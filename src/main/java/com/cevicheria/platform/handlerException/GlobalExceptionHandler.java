@@ -62,6 +62,32 @@ public class GlobalExceptionHandler
                 "La operación entra en conflicto con registros relacionados o valores duplicados");
     }
 
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ApiError> handleIllegalArgument(IllegalArgumentException ex)
+    {
+        return error(HttpStatus.BAD_REQUEST, ex.getMessage() == null ? "Datos inválidos" : ex.getMessage());
+    }
+
+    /**
+     * Último recurso: devuelve un JSON con el código correcto. Antes, cualquier error inesperado terminaba
+     * en la página /error de Spring, que exige sesión, y el cliente recibía un 401 que cerraba la sesión.
+     */
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiError> handleUnexpected(Exception ex)
+    {
+        if (ex instanceof org.springframework.web.ErrorResponse response)
+        {
+            HttpStatus status = HttpStatus.resolve(response.getStatusCode().value());
+            if (status == null) status = HttpStatus.BAD_REQUEST;
+            return error(status, status.is4xxClientError() ? "Solicitud no válida" : "Error del servidor");
+        }
+        LOG.error("Error no controlado", ex);
+        return error(HttpStatus.INTERNAL_SERVER_ERROR,
+                "Ocurrió un error inesperado. Intenta de nuevo o contacta al administrador.");
+    }
+
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
     private ResponseEntity<ApiError> error(HttpStatus status, String message)
     {
         return ResponseEntity.status(status)

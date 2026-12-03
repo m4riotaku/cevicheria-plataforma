@@ -133,7 +133,8 @@ public class BillingPaymentsServiceImpl implements BillingPaymentsService {
     private PaymentView paymentView(Payment p) {
         return new PaymentView(p.getId(), p.getBusiness().getId(), p.getBranch().getId(),
                 p.getOperationKey(), p.getPaymentMethod(), p.getDirection(), p.getStatus(),
-                p.getAmount(), p.getTip(), p.getAmountReceived(), p.getChangeAmount());
+                p.getAmount(), p.getTip(), p.getAmountReceived(), p.getChangeAmount(),
+                p.getRecordDate(), p.getVerifiedAt(), p.getExternalReference());
     }
 
     @Override

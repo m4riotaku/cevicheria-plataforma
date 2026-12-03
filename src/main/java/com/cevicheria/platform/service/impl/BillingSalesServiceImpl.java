@@ -99,7 +99,7 @@ public class BillingSalesServiceImpl implements BillingSalesService {
     private BillView billView(OrderBill b) {
         return new BillView(b.getId(), b.getBusiness().getId(), b.getBranch().getId(),
                 b.getOrder().getId(), b.getNumber(), b.getStatus(), b.getSubtotal(),
-                b.getDiscount(), b.getTax(), b.getDeliveryFee(), b.getTotal());
+                b.getDiscount(), b.getTax(), b.getDeliveryFee(), b.getTotal(), b.getCreatedAt());
     }
 
     @Override
@@ -157,7 +157,13 @@ public class BillingSalesServiceImpl implements BillingSalesService {
     @Override
     public List<ReceiptView> receipts(Long b, Long br) {
         guard.write(b, br, "FACTURAR");
-        return guard.byBranch(SalesReceipt.class, b, br).stream().map(this::receiptView).toList();
+        java.util.Map<Long, SalesReceiptCustomerSnapshot> snapshots = new java.util.HashMap<>();
+        em.createQuery("select s from SalesReceiptCustomerSnapshot s where s.id.businessId = :b and s.id.branchId = :br",
+                        SalesReceiptCustomerSnapshot.class)
+                .setParameter("b", b).setParameter("br", br).getResultList()
+                .forEach(s -> snapshots.put(s.getId().getSalesReceiptId(), s));
+        return guard.byBranch(SalesReceipt.class, b, br).stream()
+                .map(v -> receiptView(v, snapshots.get(v.getId()))).toList();
     }
     @Override
     public ReceiptView receipt(Long b, Long br, Long id) {
@@ -240,10 +246,18 @@ public class BillingSalesServiceImpl implements BillingSalesService {
                 SalesReceipt::getBusiness, SalesReceipt::getBranch);
     }
     private ReceiptView receiptView(SalesReceipt v) {
+        SalesReceiptCustomerSnapshot snapshot = em.find(SalesReceiptCustomerSnapshot.class,
+                new SalesReceiptCustomerSnapshotId(v.getBusiness().getId(), v.getBranch().getId(), v.getId()));
+        return receiptView(v, snapshot);
+    }
+    private ReceiptView receiptView(SalesReceipt v, SalesReceiptCustomerSnapshot snapshot) {
         return new ReceiptView(v.getId(), v.getBusiness().getId(), v.getBranch().getId(),
                 v.getReceiptSeries().getId(), v.getNumber(),
                 v.getOrderBill() == null ? null : v.getOrderBill().getId(), v.getStatus(),
-                v.getSubtotal(), v.getDiscount(), v.getTax(), v.getTotal());
+                v.getSubtotal(), v.getDiscount(), v.getTax(), v.getTotal(), v.getDeliveryFee(), v.getRecordDate(),
+                snapshot == null ? null : snapshot.getCustomerName(),
+                snapshot == null ? null : snapshot.getDocumentType(),
+                snapshot == null ? null : snapshot.getDocumentNumber());
     }
 
     @Override

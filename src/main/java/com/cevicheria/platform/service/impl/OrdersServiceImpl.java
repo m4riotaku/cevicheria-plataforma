@@ -384,7 +384,8 @@ public class OrdersServiceImpl implements OrdersService {
         return new OrdersView(o.getId(), o.getBusiness().getId(), o.getBranch().getId(), o.getNumber(),
                 o.getSalesChannel(), o.getStatus(), o.getCustomer() == null ? null : o.getCustomer().getId(),
                 o.getDiningTable() == null ? null : o.getDiningTable().getId(), o.getGuestCount(),
-                o.getSubtotal(), o.getDiscount(), o.getTax(), o.getDeliveryFee(), o.getTotal(), o.getNotes());
+                o.getSubtotal(), o.getDiscount(), o.getTax(), o.getDeliveryFee(), o.getTotal(), o.getNotes(),
+                o.getRecordDate(), o.getCreatedAt());
     }
 
     private OrdersItemView itemView(OrderItem i) {
