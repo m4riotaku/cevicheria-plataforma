@@ -63,6 +63,19 @@ public class GlobalExceptionHandler
                 "La operación entra en conflicto con registros relacionados o valores duplicados");
     }
 
+    /** Choques con restricciones de la base que no pasaron por un repositorio (flush dentro del servicio). */
+    @ExceptionHandler(org.hibernate.exception.ConstraintViolationException.class)
+    public ResponseEntity<ApiError> handleConstraint(org.hibernate.exception.ConstraintViolationException ex)
+    {
+        String name = ex.getConstraintName() == null ? "" : ex.getConstraintName().toLowerCase();
+        String message = name.contains("external_reference")
+                ? "Ese número de operación ya está registrado en otro pago"
+                : name.contains("operation_key") || name.contains("application_key")
+                ? "Esta operación ya se registró; actualiza la pantalla"
+                : "La operación entra en conflicto con un registro existente";
+        return error(HttpStatus.CONFLICT, message);
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ApiError> handleIllegalArgument(IllegalArgumentException ex)
     {
