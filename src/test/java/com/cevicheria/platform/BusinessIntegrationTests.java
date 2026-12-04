@@ -37,7 +37,7 @@ class BusinessIntegrationTests {
 
     @Test
     void persistsChangesAndDeletesAllFiveResources() {
-        var business = businesses.save(new Business("Cevichería", "Empresa", "20123456789", "RESTAURANTE"));
+        var business = businesses.save(new Business("Cevichería", "Empresa", "20123456786", "RESTAURANTE"));
         Long businessId = business.getId();
         var branch = branches.save(new Branch(business, "Centro", "Jr. Lima 123"));
         Long branchId = branch.getId();

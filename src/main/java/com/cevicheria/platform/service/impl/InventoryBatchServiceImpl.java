@@ -15,6 +15,7 @@ import lombok.RequiredArgsConstructor;
 @Service
 @RequiredArgsConstructor
 public class InventoryBatchServiceImpl implements InventoryBatchService {
+    private final jakarta.persistence.EntityManager em;
 
     private final InventoryBatchRepository batchRepository;
 
@@ -46,7 +47,7 @@ public class InventoryBatchServiceImpl implements InventoryBatchService {
 
     @Override
     public InventoryBatch save(InventoryBatch batch) {
-        return batchRepository.save(batch);
+        return batchRepository.save(com.cevicheria.platform.util.EntityValidation.forCreate(batch));
     }
 
     @Override
@@ -58,14 +59,46 @@ public class InventoryBatchServiceImpl implements InventoryBatchService {
         if (batch.getDueOn() != null) {
             current.changeDueOn(batch.getDueOn());
         }
-        if (batch.getOnHandQuantity() != null) {
-            current.changeOnHandQuantity(batch.getOnHandQuantity());
+        if (batch.getOnHandQuantity() != null && batch.getOnHandQuantity().compareTo(current.getOnHandQuantity()) != 0) {
+            throw new com.cevicheria.platform.handlerException.BadRequestException(
+                    "La cantidad de un lote no se edita: registra una merma o una compra");
         }
-        if (batch.getStatus() != null) {
+        if (batch.getStatus() != null && batch.getStatus() != current.getStatus()) {
+            boolean toggle = (batch.getStatus() == com.cevicheria.platform.model.enums.InventoryBatchStatus.BLOQUEADO
+                    && current.getStatus() == com.cevicheria.platform.model.enums.InventoryBatchStatus.APTO)
+                    || (batch.getStatus() == com.cevicheria.platform.model.enums.InventoryBatchStatus.APTO
+                    && current.getStatus() == com.cevicheria.platform.model.enums.InventoryBatchStatus.BLOQUEADO);
+            if (!toggle) throw new com.cevicheria.platform.handlerException.BadRequestException(
+                    "Un lote solo puede bloquearse o desbloquearse");
             current.changeStatus(batch.getStatus());
         }
         if (batch.getBlockReason() != null) {
             current.changeBlockReason(batch.getBlockReason());
+        }
+        return batchRepository.save(current);
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public InventoryBatch correct(Long id, com.cevicheria.platform.dto.BatchUpdateRequest r) {
+        if (r == null) throw new com.cevicheria.platform.handlerException.BadRequestException("Indica qué corregir del lote");
+        InventoryBatch current = getById(id);
+        // Bloqueo y relectura: una merma o venta concurrente no puede perderse al guardar la corrección.
+        em.refresh(current, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        if (r.dueOn() != null) {
+            if (current.getReceivedAt() != null && r.dueOn().isBefore(current.getReceivedAt().toLocalDate()))
+                throw new com.cevicheria.platform.handlerException.BadRequestException("El vencimiento no puede ser anterior a la recepción");
+            current.changeDueOn(r.dueOn());
+        }
+        if (r.status() != null && r.status() != current.getStatus()) {
+            var apto = com.cevicheria.platform.model.enums.InventoryBatchStatus.APTO;
+            var bloqueado = com.cevicheria.platform.model.enums.InventoryBatchStatus.BLOQUEADO;
+            boolean toggle = (r.status() == bloqueado && current.getStatus() == apto) || (r.status() == apto && current.getStatus() == bloqueado);
+            if (!toggle) throw new com.cevicheria.platform.handlerException.BadRequestException("Un lote solo puede bloquearse o desbloquearse");
+            if (r.status() == bloqueado && (r.blockReason() == null || r.blockReason().isBlank()))
+                throw new com.cevicheria.platform.handlerException.BadRequestException("Indica por qué se bloquea el lote");
+            current.changeStatus(r.status());
+            current.changeBlockReason(r.status() == bloqueado ? r.blockReason().trim() : null);
         }
         return batchRepository.save(current);
     }

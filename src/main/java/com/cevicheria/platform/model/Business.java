@@ -1,5 +1,7 @@
 package com.cevicheria.platform.model;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+
 import com.cevicheria.platform.handlerException.InvalidEntityDataException;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -14,7 +16,7 @@ import org.hibernate.generator.EventType;
 
 @Getter
 @Entity
-@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@NoArgsConstructor(access = AccessLevel.PROTECTED, onConstructor_ = @JsonCreator)
 public class Business {
 
     @Id
@@ -90,6 +92,9 @@ public class Business {
         }
         if (!normalized.matches("[0-9]+")) {
             throw new InvalidEntityDataException("El RUC solo admite dígitos numéricos");
+        }
+        if (!com.cevicheria.platform.util.PeruDocuments.isValidRuc(normalized)) {
+            throw new InvalidEntityDataException("El RUC no es válido: revisa el prefijo y el dígito verificador");
         }
         this.ruc = normalized;
     }

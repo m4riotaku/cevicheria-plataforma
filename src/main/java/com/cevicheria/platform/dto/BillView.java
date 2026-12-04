@@ -14,5 +14,6 @@ public record BillView(
         BigDecimal discount,
         BigDecimal tax,
         BigDecimal deliveryFee,
-        BigDecimal total
+        BigDecimal total,
+        java.time.LocalDateTime createdAt
 ) {}

@@ -59,14 +59,18 @@ class DeliveryIntegrationTests {
                 context.getBean(ReservationController.class),
                 context.getBean(ReservationCancellationTermsController.class))
                 .setControllerAdvice(new GlobalExceptionHandler(), new DeliveryExceptionHandler()).build();
-        business = persist(new Business("Cevichería", "Empresa", "20123456789", "RESTAURANTE"));
+        business = persist(new Business("Cevichería", "Empresa", "20123456786", "RESTAURANTE"));
         branch = persist(new Branch(business, "Centro", "Jr. Lima 123"));
         warehouse = persist(new Warehouse(business, branch, "Almacén"));
         ingredient = persist(new Ingredient(business, "Pescado", "P001", "KG"));
-        supplier = persist(new Supplier(business, "Proveedor", "RUC", "20987654321"));
+        supplier = persist(new Supplier(business, "Proveedor", "RUC", "20987654326"));
         purchaseOrder = persist(new PurchaseOrder(business, branch, supplier, warehouse, "OC-BASE", LocalDate.now()));
         purchase = persist(new Purchase(business, branch, supplier, PurchaseType.FACTURA, "F001", "BASE", LocalDate.now()));
-        order = persist(new CustomerOrder(business, branch, "P001", "request-1", SalesChannel.DELIVERY, LocalDateTime.now()));
+        CustomerOrder deliveryOrder = new CustomerOrder(business, branch, "P001", "request-1", SalesChannel.DELIVERY, LocalDateTime.now());
+        deliveryOrder.changeContactPhone("999888777");
+        deliveryOrder.changeDeliveryAddress("Jr. Lima 123");
+        deliveryOrder.changeStatus(OrderStatus.LISTO);
+        order = persist(deliveryOrder);
         zone = persist(new DeliveryZone(business, branch, "Centro", 20));
         em.flush();
     }
@@ -103,8 +107,11 @@ class DeliveryIntegrationTests {
     @Test
     void deliveryStatusIsPersistedAsTextAndQueryableAsEnum() throws Exception {
         Map<String, Object> body = body("deliveries");
-        body.put("status", "EN_RUTA");
+        body.put("status", "ASIGNADO");
         long id = create("deliveries", json.writeValueAsString(body)).get("id").asLong();
+        mvc.perform(patch("/deliveries/" + id).param("businessId", business.getId().toString())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"EN_RUTA\"}"))
+                .andExpect(status().isOk());
         em.clear();
         assertEquals(DeliveryStatus.EN_RUTA, deliveries.findById(id).orElseThrow().getStatus());
         assertEquals(1, deliveries.findByBusinessIdAndBranchIdAndStatus(
@@ -134,7 +141,7 @@ class DeliveryIntegrationTests {
 
     @Test
     void rejectsCrossBusinessAndCrossBranchRelations() throws Exception {
-        Business other = persist(new Business("Otro", "Otro negocio", "20111111111", "RESTAURANTE"));
+        Business other = persist(new Business("Otro", "Otro negocio", "20111111112", "RESTAURANTE"));
         Branch otherBranch = persist(new Branch(other, "Otro local", "Otra dirección"));
         Map<String, Object> invalid = body("deliveries");
         invalid.put("branchId", otherBranch.getId());
@@ -228,7 +235,7 @@ class DeliveryIntegrationTests {
                     "dueOn", "2026-11-15", "amount", 50));
             case "purchase-order-items" -> body.putAll(Map.of("purchaseOrderId", purchaseOrder.getId(),
                     "ingredientId", ingredient.getId(), "quantity", 2, "estimatedBaseQuantity", 2));
-            case "suppliers" -> body.putAll(Map.of("name", "Nuevo proveedor", "documentType", "RUC", "documentNumber", "20222222222"));
+            case "suppliers" -> body.putAll(Map.of("name", "Nuevo proveedor", "documentType", "RUC", "documentNumber", "20222222223"));
             case "supplier-categories", "supplier-brands" -> body.put("name", "Catálogo");
             case "supplier-ingredients" -> body.putAll(Map.of("supplierId", supplier.getId(), "ingredientId", ingredient.getId()));
             case "supply-schedules" -> body.putAll(Map.of("warehouseId", warehouse.getId(), "ingredientId", ingredient.getId(),

@@ -1,7 +1,10 @@
 package com.cevicheria.platform.model;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+
 import com.cevicheria.platform.handlerException.InvalidEntityDataException;
 import com.cevicheria.platform.model.id.BranchConfigurationId;
+import jakarta.persistence.Column;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.MapsId;
 import jakarta.persistence.Entity;
@@ -17,7 +20,7 @@ import org.hibernate.generator.EventType;
 
 @Getter
 @Entity
-@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@NoArgsConstructor(access = AccessLevel.PROTECTED, onConstructor_ = @JsonCreator)
 public class BranchConfiguration {
 
     @EmbeddedId
@@ -30,6 +33,7 @@ public class BranchConfiguration {
     private Integer expirationAlertDays;
 
     @Generated(event = EventType.INSERT)
+    @Column(insertable = false, updatable = false)
     private LocalDateTime createdAt;
 
     @MapsId("businessId")

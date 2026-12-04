@@ -46,7 +46,7 @@ public class InventoryBalanceServiceImpl implements InventoryBalanceService {
 
     @Override
     public InventoryBalance save(InventoryBalance balance) {
-        return balanceRepository.save(balance);
+        return balanceRepository.save(com.cevicheria.platform.util.EntityValidation.forCreate(balance));
     }
 
     @Override

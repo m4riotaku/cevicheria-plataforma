@@ -55,7 +55,7 @@ public class InventoryOperationServiceImpl implements InventoryOperationService 
 
     @Override
     public InventoryOperation save(InventoryOperation operation) {
-        return operationRepository.save(operation);
+        return operationRepository.save(com.cevicheria.platform.util.EntityValidation.forCreate(operation));
     }
 
     @Override
@@ -223,7 +223,12 @@ public class InventoryOperationServiceImpl implements InventoryOperationService 
         }
         for (Map.Entry<Long, BigDecimal> entry : totals.entrySet()) {
             BigDecimal available = batches(order, entry.getKey()).stream().map(InventoryBatch::getOnHandQuantity).reduce(BigDecimal.ZERO, BigDecimal::add);
-            if (available.compareTo(entry.getValue()) < 0) throw new ResourceConflictException("Stock insuficiente o sin lotes aptos para el insumo " + entry.getKey());
+            if (available.compareTo(entry.getValue()) < 0) {
+                Ingredient missing = em.find(Ingredient.class, entry.getKey());
+                String name = missing == null ? "#" + entry.getKey() : missing.getName();
+                throw new ResourceConflictException("No hay stock suficiente de " + name
+                        + " para este pedido. Quita el plato o registra una compra o ajuste de inventario.");
+            }
         }
         InventoryOperation operation = new InventoryOperation(order.getBusiness(), order.getBranch(), InventoryOperationType.VENTA,
                 LocalDateTime.now(), key, order.getWaiter() == null ? responsible(order.getBusiness().getId()) : order.getWaiter());
@@ -263,6 +268,121 @@ public class InventoryOperationServiceImpl implements InventoryOperationService 
             }
         }
         em.flush();
+    }
+
+    @Override
+    @Transactional
+    public void returnOrderItems(CustomerOrder order, java.util.Collection<Long> orderItemIds, String reason) {
+        if (orderItemIds == null || orderItemIds.isEmpty()) return;
+        em.lock(order.getBranch(), LockModeType.PESSIMISTIC_WRITE);
+        List<InventoryMovement> taken = em.createQuery(
+                        "select m from InventoryMovement m where m.operation.order.id = :o and m.operation.type = :venta "
+                                + "and m.type = :salida and m.orderConsumption.orderItem.id in :items order by m.id", InventoryMovement.class)
+                .setParameter("o", order.getId()).setParameter("venta", InventoryOperationType.VENTA)
+                .setParameter("salida", InventoryMovementType.SALIDA).setParameter("items", orderItemIds).getResultList();
+        if (taken.isEmpty()) return;
+        String key = "ANULACION:" + order.getId();
+        ensureNewOperation(order.getBusiness().getId(), key);
+        Employee responsible = em.createQuery("select u.employee from UserBusiness u where u.business.id = :b and u.userAccount.id = :u "
+                        + "and u.active = true and u.employee is not null and u.employee.active = true", Employee.class)
+                .setParameter("b", order.getBusiness().getId()).setParameter("u", access.currentUserId())
+                .getResultStream().findFirst().orElse(order.getWaiter());
+        if (responsible == null) responsible = responsible(order.getBusiness().getId());
+        InventoryOperation operation = new InventoryOperation(order.getBusiness(), order.getBranch(), InventoryOperationType.RECUPERACION,
+                LocalDateTime.now(), key, responsible);
+        operation.changeOrder(order);
+        operation.changeStatus(InventoryOperationStatus.CONFIRMADA);
+        em.persist(operation);
+        int sequence = 1;
+        for (InventoryMovement out : taken) {
+            InventoryBatch batch = out.getBatch();
+            em.lock(batch, LockModeType.PESSIMISTIC_WRITE);
+            InventoryBalance balance = em.createQuery(
+                            "select b from InventoryBalance b where b.business.id = :b and b.warehouse.id = :w and b.ingredient.id = :i", InventoryBalance.class)
+                    .setParameter("b", order.getBusiness().getId()).setParameter("w", batch.getWarehouse().getId())
+                    .setParameter("i", batch.getIngredient().getId())
+                    .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultStream().findFirst()
+                    .orElseThrow(() -> new ResourceConflictException("El lote no tiene saldo de inventario"));
+            BigDecimal qty = out.getQuantity();
+            BigDecimal unitCost = out.getUnitCost() == null ? balance.getAverageCost() : out.getUnitCost();
+            BigDecimal newQty = balance.getQuantity().add(qty);
+            if (newQty.signum() > 0) {
+                balance.changeAverageCost(balance.getQuantity().multiply(balance.getAverageCost()).add(qty.multiply(unitCost))
+                        .divide(newQty, 6, RoundingMode.HALF_UP));
+            }
+            balance.changeQuantity(newQty);
+            batch.changeOnHandQuantity(batch.getOnHandQuantity().add(qty));
+            if (batch.getStatus() == InventoryBatchStatus.AGOTADO) batch.changeStatus(InventoryBatchStatus.APTO);
+            InventoryMovement back = new InventoryMovement(order.getBusiness(), order.getBranch(), operation, batch,
+                    sequence++, InventoryMovementType.ENTRADA, LocalDateTime.now(),
+                    reason == null || reason.isBlank() ? "Devolución por anulación del pedido" : "Devolución por anulación: " + reason);
+            back.changeOrderConsumption(out.getOrderConsumption());
+            back.changeQuantity(qty);
+            back.changeUnitCost(unitCost);
+            em.persist(back);
+        }
+        em.flush();
+    }
+
+    @Override
+    @Transactional
+    public com.cevicheria.platform.dto.WasteResponse registerWaste(com.cevicheria.platform.dto.WasteRequest r) {
+        if (r == null || r.businessId() == null || r.branchId() == null || r.ingredientId() == null)
+            throw new BadRequestException("Indica el local y el insumo de la merma");
+        access.requireBranchPermission(r.businessId(), r.branchId(), "INVENTARIO");
+        if (r.quantity() == null || r.quantity().signum() <= 0) throw new BadRequestException("La cantidad de la merma debe ser mayor a cero");
+        String reason = r.reason() == null ? "" : r.reason().trim();
+        if (reason.isEmpty()) throw new BadRequestException("Indica el motivo de la merma");
+        if (reason.length() > 200) reason = reason.substring(0, 200);
+        Branch branch = em.find(Branch.class, r.branchId());
+        if (branch == null || !branch.getBusiness().getId().equals(r.businessId()))
+            throw new BadRequestException("El local no pertenece al negocio");
+        Ingredient ingredient = em.find(Ingredient.class, r.ingredientId());
+        if (ingredient == null || !ingredient.getBusiness().getId().equals(r.businessId()))
+            throw new BadRequestException("El insumo no pertenece al negocio");
+        em.lock(branch, LockModeType.PESSIMISTIC_WRITE);
+        BigDecimal quantity = r.quantity().setScale(6, RoundingMode.HALF_UP);
+        // Se pierde primero lo más antiguo (incluye lotes ya vencidos).
+        List<InventoryBatch> lots = em.createQuery("select b from InventoryBatch b where b.business.id = :b and b.branch.id = :br "
+                        + "and b.ingredient.id = :i and b.status <> :agotado and b.onHandQuantity > 0 "
+                        + "order by case when b.dueOn is null then 1 else 0 end, b.dueOn, b.receivedAt, b.id", InventoryBatch.class)
+                .setParameter("b", r.businessId()).setParameter("br", r.branchId()).setParameter("i", r.ingredientId())
+                .setParameter("agotado", InventoryBatchStatus.AGOTADO).setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
+        BigDecimal available = lots.stream().map(InventoryBatch::getOnHandQuantity).reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (available.compareTo(quantity) < 0)
+            throw new ResourceConflictException("Solo hay " + available.stripTrailingZeros().toPlainString() + " de "
+                    + ingredient.getName() + " en este local");
+        Business business = branch.getBusiness();
+        InventoryOperation operation = new InventoryOperation(business, branch, InventoryOperationType.MERMA,
+                LocalDateTime.now(), "MERMA:" + java.util.UUID.randomUUID(), responsible(r.businessId()));
+        operation.changeStatus(InventoryOperationStatus.CONFIRMADA);
+        em.persist(operation);
+        BigDecimal remaining = quantity, cost = BigDecimal.ZERO;
+        int sequence = 1;
+        for (InventoryBatch batch : lots) {
+            if (remaining.signum() == 0) break;
+            InventoryBalance balance = em.createQuery(
+                            "select b from InventoryBalance b where b.business.id = :b and b.warehouse.id = :w and b.ingredient.id = :i", InventoryBalance.class)
+                    .setParameter("b", r.businessId()).setParameter("w", batch.getWarehouse().getId()).setParameter("i", r.ingredientId())
+                    .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultStream().findFirst()
+                    .orElseThrow(() -> new ResourceConflictException("El lote no tiene saldo de inventario"));
+            BigDecimal used = remaining.min(batch.getOnHandQuantity()).min(balance.getQuantity());
+            if (used.signum() == 0) continue;
+            batch.changeOnHandQuantity(batch.getOnHandQuantity().subtract(used));
+            if (batch.getOnHandQuantity().signum() == 0) batch.changeStatus(InventoryBatchStatus.AGOTADO);
+            balance.changeQuantity(balance.getQuantity().subtract(used));
+            InventoryMovement movement = new InventoryMovement(business, branch, operation, batch, sequence++,
+                    InventoryMovementType.SALIDA, LocalDateTime.now(), "Merma: " + reason);
+            movement.changeQuantity(used);
+            movement.changeUnitCost(balance.getAverageCost());
+            em.persist(movement);
+            cost = cost.add(used.multiply(balance.getAverageCost()));
+            remaining = remaining.subtract(used);
+        }
+        if (remaining.signum() > 0) throw new ResourceConflictException("El saldo no coincide con los lotes disponibles");
+        em.flush();
+        return new com.cevicheria.platform.dto.WasteResponse(operation.getId(), ingredient.getId(), ingredient.getName(),
+                quantity, cost.setScale(2, RoundingMode.HALF_UP), available.subtract(quantity));
     }
 
     private List<InventoryBatch> batches(CustomerOrder order, Long ingredientId) {

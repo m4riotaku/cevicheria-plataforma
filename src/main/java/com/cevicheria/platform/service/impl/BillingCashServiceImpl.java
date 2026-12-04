@@ -67,6 +67,8 @@ public class BillingCashServiceImpl implements BillingCashService {
         guard.money(r.countedCash(), "countedCash", false);
         CashShift shift = guard.local(CashShift.class, id, b, br,
                 CashShift::getBusiness, CashShift::getBranch);
+        // Bloquea el turno: ningún cobro puede registrarse en él mientras se calcula el cierre.
+        em.refresh(shift, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         guard.check(shift.getStatus() == CashShiftStates.ABIERTO, "El turno ya está cerrado");
         Long missing = em.createQuery(
                         "select count(p) from Payment p where p.cashShift.id = :shift "
@@ -77,6 +79,17 @@ public class BillingCashServiceImpl implements BillingCashService {
                 .setParameter("method", PaymentMethod.EFECTIVO)
                 .getSingleResult();
         guard.check(missing == 0, "Hay cobros en efectivo verificados sin movimiento de caja");
+        BigDecimal expected = expectedCash(shift);
+        guard.check(expected.signum() >= 0, "Los movimientos superan el saldo inicial de caja");
+        shift.changeExpectedCash(expected);
+        shift.changeNotes(r.notes());
+        shift.closeShift(LocalDateTime.now(), r.countedCash());
+        em.flush();
+        em.refresh(shift);
+        return shiftView(shift);
+    }
+    /** Fondo inicial más ingresos menos egresos en efectivo del turno. */
+    private BigDecimal expectedCash(CashShift shift) {
         List<CashMovement> movements = em.createQuery(
                         "select m from CashMovement m where m.cashShift.id = :shift "
                                 + "and m.financialAccount.id = :account", CashMovement.class)
@@ -88,18 +101,15 @@ public class BillingCashServiceImpl implements BillingCashService {
             expected = "INGRESO".equals(m.getType()) ? expected.add(m.getAmount())
                     : expected.subtract(m.getAmount());
         }
-        guard.check(expected.signum() >= 0, "Los movimientos superan el saldo inicial de caja");
-        shift.changeExpectedCash(expected);
-        shift.changeNotes(r.notes());
-        shift.closeShift(LocalDateTime.now(), r.countedCash());
-        em.flush();
-        em.refresh(shift);
-        return shiftView(shift);
+        return expected;
     }
+
     private ShiftView shiftView(CashShift s) {
+        // Abierto: el esperado se calcula en vivo (el guardado solo se fija al cerrar).
+        BigDecimal expected = s.getStatus() == CashShiftStates.ABIERTO ? expectedCash(s) : s.getExpectedCash();
         return new ShiftView(s.getId(), s.getBusiness().getId(), s.getBranch().getId(),
                 s.getCashRegister().getId(), s.getResponsibleEmployee().getId(), s.getStatus(),
-                s.getOpenedAt(), s.getClosedAt(), s.getOpeningFund(), s.getExpectedCash(),
+                s.getOpenedAt(), s.getClosedAt(), s.getOpeningFund(), expected,
                 s.getCountedCash(), s.getDifference());
     }
 
@@ -135,6 +145,7 @@ public class BillingCashServiceImpl implements BillingCashService {
         if (r.cashShiftId() != null) {
             CashShift shift = guard.local(CashShift.class, r.cashShiftId(), r.businessId(), r.branchId(),
                     CashShift::getBusiness, CashShift::getBranch);
+            em.refresh(shift, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
             guard.check(shift.getStatus() == CashShiftStates.ABIERTO, "No puedes registrar movimientos en un turno cerrado");
             guard.check(shift.getCashRegister().getCashAccount().getId().equals(account.getId()),
                     "La cuenta financiera no corresponde a la caja del turno");
@@ -172,6 +183,6 @@ public class BillingCashServiceImpl implements BillingCashService {
     private MovementView movementView(CashMovement v) {
         return new MovementView(v.getId(), v.getBusiness().getId(), v.getBranch().getId(),
                 v.getFinancialAccount().getId(), v.getCashShift() == null ? null : v.getCashShift().getId(),
-                v.getType(), v.getAmount(), v.getConcept(), v.getOperationKey());
+                v.getType(), v.getAmount(), v.getConcept(), v.getOperationKey(), v.getRecordDate());
     }
 }

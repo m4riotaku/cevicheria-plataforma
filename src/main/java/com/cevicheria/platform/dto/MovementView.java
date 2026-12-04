@@ -11,5 +11,6 @@ public record MovementView(
         String type,
         BigDecimal amount,
         String concept,
-        String operationKey
+        String operationKey,
+        java.time.LocalDateTime recordDate
 ) {}

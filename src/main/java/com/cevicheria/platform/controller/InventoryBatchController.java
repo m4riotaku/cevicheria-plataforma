@@ -34,7 +34,7 @@ public class InventoryBatchController {
     public ResponseEntity<InventoryBatch> create(@RequestBody InventoryBatch batch) { return ResponseEntity.status(HttpStatus.CREATED).body(batchService.save(batch)); }
 
     @PutMapping("/{id}")
-    public InventoryBatch update(@PathVariable Long id, @RequestBody InventoryBatch batch) { return batchService.update(id, batch); }
+    public InventoryBatch update(@PathVariable Long id, @RequestBody com.cevicheria.platform.dto.BatchUpdateRequest request) { return batchService.correct(id, request); }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) { batchService.deleteById(id); return ResponseEntity.noContent().build(); }

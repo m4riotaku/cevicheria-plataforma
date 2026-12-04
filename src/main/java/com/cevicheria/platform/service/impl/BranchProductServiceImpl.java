@@ -58,6 +58,9 @@ public class BranchProductServiceImpl implements BranchProductService {
 
     @Override
     public BranchProduct save(BranchProduct branchProduct) {
+        if (branchProduct.getId() != null) throw new com.cevicheria.platform.handlerException.BadRequestException("Para crear no se envía id");
+        if (branchProduct.getSalesChannel() == null) throw new com.cevicheria.platform.handlerException.BadRequestException("Indica el canal de venta");
+        branchProduct.changePrice(branchProduct.getPrice());
         return branchProductRepository.save(branchProduct);
     }
 

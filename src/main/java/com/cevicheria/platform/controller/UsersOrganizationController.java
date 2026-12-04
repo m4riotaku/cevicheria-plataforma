@@ -14,7 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -58,7 +58,7 @@ public class UsersOrganizationController {
                                                   @RequestBody UserBusinessRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.addMember(businessId, request));
     }
-    @PatchMapping("/users/{id}")
+    @RequestMapping(path = "/users/{id}", method = {RequestMethod.PATCH, RequestMethod.PUT})
     public UserBusinessResponse changeMember(@PathVariable Long businessId, @PathVariable Long id,
                                              @RequestBody UserBusinessRequest request) {
         return service.changeMember(businessId, id, request);
@@ -88,7 +88,7 @@ public class UsersOrganizationController {
                                                 @RequestBody SecurityRoleRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.createRole(businessId, request));
     }
-    @PatchMapping("/roles/{id}")
+    @RequestMapping(path = "/roles/{id}", method = {RequestMethod.PATCH, RequestMethod.PUT})
     public SecurityRoleResponse changeRole(@PathVariable Long businessId, @PathVariable Long id,
                                             @RequestBody SecurityRoleRequest request) {
         return service.changeRole(businessId, id, request);
@@ -113,7 +113,7 @@ public class UsersOrganizationController {
                          @PathVariable Long branchId, @RequestBody UserRoleRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.createUserRole(businessId, branchId, request));
     }
-    @PatchMapping("/branches/{branchId}/user-roles/{id}")
+    @RequestMapping(path = "/branches/{branchId}/user-roles/{id}", method = {RequestMethod.PATCH, RequestMethod.PUT})
     public UserRoleResponse changeUserRole(@PathVariable Long businessId, @PathVariable Long branchId,
                   @PathVariable Long id, @RequestBody UserRoleRequest request) {
         return service.changeUserRole(businessId, branchId, id, request);

@@ -51,6 +51,7 @@ public class GlobalExceptionHandler
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiError> handleInvalidBody(HttpMessageNotReadableException ex)
     {
+        org.slf4j.LoggerFactory.getLogger(getClass()).warn("Cuerpo JSON no válido: {}", ex.getMostSpecificCause().toString());
         return error(HttpStatus.BAD_REQUEST,
                 "El cuerpo de la solicitud contiene datos inválidos");
     }
@@ -61,6 +62,45 @@ public class GlobalExceptionHandler
         return error(HttpStatus.CONFLICT,
                 "La operación entra en conflicto con registros relacionados o valores duplicados");
     }
+
+    /** Choques con restricciones de la base que no pasaron por un repositorio (flush dentro del servicio). */
+    @ExceptionHandler(org.hibernate.exception.ConstraintViolationException.class)
+    public ResponseEntity<ApiError> handleConstraint(org.hibernate.exception.ConstraintViolationException ex)
+    {
+        String name = ex.getConstraintName() == null ? "" : ex.getConstraintName().toLowerCase();
+        String message = name.contains("external_reference")
+                ? "Ese número de operación ya está registrado en otro pago"
+                : name.contains("operation_key") || name.contains("application_key")
+                ? "Esta operación ya se registró; actualiza la pantalla"
+                : "La operación entra en conflicto con un registro existente";
+        return error(HttpStatus.CONFLICT, message);
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ApiError> handleIllegalArgument(IllegalArgumentException ex)
+    {
+        return error(HttpStatus.BAD_REQUEST, ex.getMessage() == null ? "Datos inválidos" : ex.getMessage());
+    }
+
+    /**
+     * Último recurso: devuelve un JSON con el código correcto. Antes, cualquier error inesperado terminaba
+     * en la página /error de Spring, que exige sesión, y el cliente recibía un 401 que cerraba la sesión.
+     */
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiError> handleUnexpected(Exception ex)
+    {
+        if (ex instanceof org.springframework.web.ErrorResponse response)
+        {
+            HttpStatus status = HttpStatus.resolve(response.getStatusCode().value());
+            if (status == null) status = HttpStatus.BAD_REQUEST;
+            return error(status, status.is4xxClientError() ? "Solicitud no válida" : "Error del servidor");
+        }
+        LOG.error("Error no controlado", ex);
+        return error(HttpStatus.INTERNAL_SERVER_ERROR,
+                "Ocurrió un error inesperado. Intenta de nuevo o contacta al administrador.");
+    }
+
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     private ResponseEntity<ApiError> error(HttpStatus status, String message)
     {

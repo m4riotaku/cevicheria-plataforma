@@ -1,5 +1,9 @@
 package com.cevicheria.platform.model;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
 import com.cevicheria.platform.handlerException.InvalidEntityDataException;
 import com.cevicheria.platform.model.enums.PlatformRole;
 import jakarta.persistence.Column;
@@ -19,9 +23,11 @@ import org.hibernate.generator.EventType;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+// Secretos de la cuenta: nunca se serializan, aunque la entidad quede anidada en otra respuesta.
+@JsonIgnoreProperties({"passwordHash", "accessTokenHash", "passwordResetTokenHash", "passwordResetTokenExpiresAt", "sessionVersion"})
 @Getter
 @Entity
-@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@NoArgsConstructor(access = AccessLevel.PROTECTED, onConstructor_ = @JsonCreator)
 public class UserAccount
 {
     @Id

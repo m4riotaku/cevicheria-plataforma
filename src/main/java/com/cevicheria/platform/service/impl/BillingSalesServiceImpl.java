@@ -99,7 +99,7 @@ public class BillingSalesServiceImpl implements BillingSalesService {
     private BillView billView(OrderBill b) {
         return new BillView(b.getId(), b.getBusiness().getId(), b.getBranch().getId(),
                 b.getOrder().getId(), b.getNumber(), b.getStatus(), b.getSubtotal(),
-                b.getDiscount(), b.getTax(), b.getDeliveryFee(), b.getTotal());
+                b.getDiscount(), b.getTax(), b.getDeliveryFee(), b.getTotal(), b.getCreatedAt());
     }
 
     @Override
@@ -157,7 +157,13 @@ public class BillingSalesServiceImpl implements BillingSalesService {
     @Override
     public List<ReceiptView> receipts(Long b, Long br) {
         guard.write(b, br, "FACTURAR");
-        return guard.byBranch(SalesReceipt.class, b, br).stream().map(this::receiptView).toList();
+        java.util.Map<Long, SalesReceiptCustomerSnapshot> snapshots = new java.util.HashMap<>();
+        em.createQuery("select s from SalesReceiptCustomerSnapshot s where s.id.businessId = :b and s.id.branchId = :br",
+                        SalesReceiptCustomerSnapshot.class)
+                .setParameter("b", b).setParameter("br", br).getResultList()
+                .forEach(s -> snapshots.put(s.getId().getSalesReceiptId(), s));
+        return guard.byBranch(SalesReceipt.class, b, br).stream()
+                .map(v -> receiptView(v, snapshots.get(v.getId()))).toList();
     }
     @Override
     public ReceiptView receipt(Long b, Long br, Long id) {
@@ -232,18 +238,59 @@ public class BillingSalesServiceImpl implements BillingSalesService {
             guard.check(sum.add(v.getDeliveryFee()).compareTo(v.getTotal()) == 0,
                     "El total de los detalles no coincide con el comprobante");
         }
+        validateBuyer(v);
         v.changeStatus(SalesReceiptStates.EMITIDO);
         return receiptView(v);
+    }
+    /**
+     * Reglas de SUNAT para identificar al adquirente: la factura exige RUC válido y razón social; la boleta que
+     * supera S/ 700 exige nombre y documento de identidad.
+     */
+    private void validateBuyer(SalesReceipt v) {
+        SalesReceiptCustomerSnapshot buyer = em.find(SalesReceiptCustomerSnapshot.class,
+                new SalesReceiptCustomerSnapshotId(v.getBusiness().getId(), v.getBranch().getId(), v.getId()));
+        String type = v.getReceiptSeries().getType() == null ? "" : v.getReceiptSeries().getType().toUpperCase();
+        String document = buyer == null ? null : buyer.getDocumentNumber();
+        String name = buyer == null || buyer.getCustomerName() == null ? "" : buyer.getCustomerName().trim();
+        String docType = buyer == null ? null : buyer.getDocumentType();
+        boolean hasNumber = document != null && !document.isBlank();
+        boolean hasType = docType != null && !docType.isBlank();
+        // Tipo y número van juntos y deben corresponder (SUNAT: tipo y número de documento del adquirente).
+        if (hasNumber || hasType) {
+            guard.check(hasNumber && hasType, "Indica el tipo y el número de documento del cliente");
+            guard.check(com.cevicheria.platform.util.PeruDocuments.normalizeType(docType) != null,
+                    "Tipo de documento no válido: usa DNI, RUC, carné de extranjería o pasaporte");
+            guard.check(com.cevicheria.platform.util.PeruDocuments.matchesType(docType, document),
+                    "El número no corresponde al tipo de documento (DNI 8 dígitos, RUC válido, CE o pasaporte 6 a 12 caracteres)");
+        }
+        if ("FACTURA".equals(type)) {
+            guard.check("RUC".equals(com.cevicheria.platform.util.PeruDocuments.normalizeType(docType))
+                            && com.cevicheria.platform.util.PeruDocuments.isValidRuc(document),
+                    "La factura necesita un RUC válido del cliente");
+            guard.check(!name.isEmpty(), "La factura necesita la razón social del cliente");
+        } else if ("BOLETA".equals(type)
+                && v.getTotal().compareTo(com.cevicheria.platform.util.PeruDocuments.BOLETA_ID_THRESHOLD) > 0) {
+            guard.check(hasNumber && !name.isEmpty() && !name.toUpperCase().matches("CLIENTES? VARIOS"),
+                    "La boleta supera S/ 700: SUNAT exige nombre y documento del cliente");
+        }
     }
     private SalesReceipt localReceipt(Long b, Long br, Long id) {
         return guard.local(SalesReceipt.class, id, b, br,
                 SalesReceipt::getBusiness, SalesReceipt::getBranch);
     }
     private ReceiptView receiptView(SalesReceipt v) {
+        SalesReceiptCustomerSnapshot snapshot = em.find(SalesReceiptCustomerSnapshot.class,
+                new SalesReceiptCustomerSnapshotId(v.getBusiness().getId(), v.getBranch().getId(), v.getId()));
+        return receiptView(v, snapshot);
+    }
+    private ReceiptView receiptView(SalesReceipt v, SalesReceiptCustomerSnapshot snapshot) {
         return new ReceiptView(v.getId(), v.getBusiness().getId(), v.getBranch().getId(),
                 v.getReceiptSeries().getId(), v.getNumber(),
                 v.getOrderBill() == null ? null : v.getOrderBill().getId(), v.getStatus(),
-                v.getSubtotal(), v.getDiscount(), v.getTax(), v.getTotal());
+                v.getSubtotal(), v.getDiscount(), v.getTax(), v.getTotal(), v.getDeliveryFee(), v.getRecordDate(),
+                snapshot == null ? null : snapshot.getCustomerName(),
+                snapshot == null ? null : snapshot.getDocumentType(),
+                snapshot == null ? null : snapshot.getDocumentNumber());
     }
 
     @Override
@@ -349,9 +396,14 @@ public class BillingSalesServiceImpl implements BillingSalesService {
         guard.write(r.businessId(), r.branchId(), "FACTURAR");
         SalesReceipt receipt = localReceipt(r.businessId(), r.branchId(), r.salesReceiptId());
         guard.check(receipt.getStatus() == SalesReceiptStates.BORRADOR, "Solo se edita un borrador");
-        guard.conflict(em.find(SalesReceiptCustomerSnapshot.class,
-                        new SalesReceiptCustomerSnapshotId(r.businessId(), r.branchId(), r.salesReceiptId())) != null,
-                "El cliente ya está registrado");
+        SalesReceiptCustomerSnapshot current = em.find(SalesReceiptCustomerSnapshot.class,
+                new SalesReceiptCustomerSnapshotId(r.businessId(), r.branchId(), r.salesReceiptId()));
+        if (current != null) {
+            // El borrador ya tenía cliente (p. ej. un intento anterior fue rechazado): se corrige con los datos nuevos.
+            current.correct(r.customerName(), r.documentType(), r.documentNumber(), r.address());
+            em.flush();
+            return customerView(current);
+        }
         SalesReceiptCustomerSnapshot v = new SalesReceiptCustomerSnapshot(guard.business(r.businessId()),
                 guard.branch(r.businessId(), r.branchId()), receipt,
                 r.customerName(), r.documentType(), r.documentNumber(), r.address());

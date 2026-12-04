@@ -37,7 +37,7 @@ public class PromotionRequirementServiceImpl implements PromotionRequirementServ
 
     @Override
     public PromotionRequirement save(PromotionRequirement promotionRequirement) {
-        return promotionRequirementRepository.save(promotionRequirement);
+        return promotionRequirementRepository.save(com.cevicheria.platform.util.EntityValidation.forCreate(promotionRequirement));
     }
 
     @Override

@@ -35,6 +35,9 @@ public class CategoryServiceImpl implements CategoryService {
 
     @Override
     public Category save(Category category) {
+        if (category.getId() != null) throw new com.cevicheria.platform.handlerException.BadRequestException("Para crear no se envía id");
+        category.changeName(category.getName());
+        category.changeType(category.getType());
         return categoryRepository.save(category);
     }
 
