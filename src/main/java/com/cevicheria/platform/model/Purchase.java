@@ -1,5 +1,7 @@
 package com.cevicheria.platform.model;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+
 import com.cevicheria.platform.handlerException.InvalidEntityDataException;
 import com.cevicheria.platform.model.enums.PurchaseStatus;
 import com.cevicheria.platform.model.enums.PurchaseType;
@@ -26,7 +28,7 @@ import org.hibernate.generator.EventType;
 @Getter
 @Entity
 @Table(uniqueConstraints = @UniqueConstraint(columnNames = {"business_id", "supplier_id", "type", "series", "number"}))
-@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@NoArgsConstructor(access = AccessLevel.PROTECTED, onConstructor_ = @JsonCreator)
 public class Purchase {
 
     @Id

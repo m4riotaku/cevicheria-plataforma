@@ -21,5 +21,7 @@ public interface InventoryBatchService {
 
     InventoryBatch update(Long id, InventoryBatch batch);
 
+    InventoryBatch correct(Long id, com.cevicheria.platform.dto.BatchUpdateRequest request);
+
     void deleteById(Long id);
 }

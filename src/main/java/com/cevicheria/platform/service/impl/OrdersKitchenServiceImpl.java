@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class OrdersKitchenServiceImpl implements OrdersKitchenService {
+    private final jakarta.persistence.EntityManager em;
     private final OrdersSupport guard;
     private final OrderItemRepository items;
 
@@ -38,6 +39,9 @@ public class OrdersKitchenServiceImpl implements OrdersKitchenService {
         guard.write(b, br, request.status() == OrderItemStatus.ENTREGADO ? "PEDIDOS" : "PREPARACION");
         OrderItem item = guard.local(OrderItem.class, itemId, b, br, OrderItem::getBusiness, OrderItem::getBranch);
         CustomerOrder order = item.getOrder();
+        // Mismo orden de bloqueo que la anulación: primero el pedido, luego se relee el detalle.
+        em.refresh(order, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        em.refresh(item);
         guard.check(order.getStatus() == OrderStatus.CONFIRMADO || order.getStatus() == OrderStatus.PREPARANDO
                 || order.getStatus() == OrderStatus.LISTO, "El pedido no está en preparación");
         LocalDateTime now = LocalDateTime.now();

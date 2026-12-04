@@ -42,7 +42,7 @@ public class PromotionWeekdayServiceImpl implements PromotionWeekdayService {
 
     @Override
     public PromotionWeekday save(PromotionWeekday promotionWeekday) {
-        return promotionWeekdayRepository.save(promotionWeekday);
+        return promotionWeekdayRepository.save(com.cevicheria.platform.util.EntityValidation.forCreate(promotionWeekday));
     }
 
     @Override

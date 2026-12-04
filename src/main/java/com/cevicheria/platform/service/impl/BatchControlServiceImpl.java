@@ -35,7 +35,7 @@ public class BatchControlServiceImpl implements BatchControlService {
 
     @Override
     public BatchControl save(BatchControl control) {
-        return controlRepository.save(control);
+        return controlRepository.save(com.cevicheria.platform.util.EntityValidation.forCreate(control));
     }
 
     @Override

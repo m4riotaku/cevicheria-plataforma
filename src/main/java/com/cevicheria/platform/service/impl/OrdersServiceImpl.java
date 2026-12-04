@@ -159,13 +159,34 @@ public class OrdersServiceImpl implements OrdersService {
     public void cancel(Long b, Long br, Long id, OrdersCancelRequest r) {
         guard.write(b, br, "PEDIDOS");
         CustomerOrder order = localOrder(b, br, id);
-        guard.check(order.getStatus() == OrderStatus.ABIERTO || order.getStatus() == OrderStatus.SOLICITADO,
-                "Solo puede anularse un pedido sin confirmar");
+        em.lock(order, LockModeType.PESSIMISTIC_WRITE);
+        boolean draft = order.getStatus() == OrderStatus.ABIERTO || order.getStatus() == OrderStatus.SOLICITADO;
+        boolean sent = order.getStatus() == OrderStatus.CONFIRMADO || order.getStatus() == OrderStatus.PREPARANDO
+                || order.getStatus() == OrderStatus.LISTO || order.getStatus() == OrderStatus.ENTREGADO;
+        guard.check(draft || sent, "Este pedido ya no se puede anular");
+        String reason = r == null || r.reason() == null || r.reason().isBlank() ? null : r.reason().trim();
+        if (reason != null && reason.length() > 200) reason = reason.substring(0, 200);
+        if (sent) {
+            // Ya se envió a cocina: la anulación la autoriza el administrador y debe tener motivo.
+            guard.write(b, br, "CONFIGURAR");
+            guard.check(reason != null, "Indica el motivo de la anulación");
+        }
         assertNotBilled(order);
-        for (OrderItem line : items.findByBusinessIdAndBranchIdAndOrderIdOrderByIdAsc(b, br, id)) {
+        List<OrderItem> lines = items.findByBusinessIdAndBranchIdAndOrderIdOrderByIdAsc(b, br, id);
+        // Lo que la cocina no empezó vuelve al inventario; lo ya preparado queda como merma.
+        List<Long> notStarted = lines.stream().filter(l -> l.getStatus() == OrderItemStatus.CONFIRMADO).map(OrderItem::getId).toList();
+        long wasted = lines.stream().filter(l -> l.getStatus() == OrderItemStatus.PREPARANDO
+                || l.getStatus() == OrderItemStatus.LISTO || l.getStatus() == OrderItemStatus.ENTREGADO).count();
+        if (sent) inventoryOperations.returnOrderItems(order, notStarted, reason);
+        for (OrderItem line : lines) {
             line.changeStatus(OrderItemStatus.ANULADO);
         }
-        order.changeChangeReason(r == null ? "Anulación del pedido" : r.reason());
+        em.createQuery("select d from Delivery d where d.order.id = :id and d.status <> :done", Delivery.class)
+                .setParameter("id", id).setParameter("done", DeliveryStatus.ENTREGADO).getResultList()
+                .forEach(d -> d.changeStatus(DeliveryStatus.FALLIDO));
+        String note = reason == null ? "Anulación del pedido" : reason;
+        if (wasted > 0) note += " (merma: " + wasted + (wasted == 1 ? " plato ya preparado)" : " platos ya preparados)");
+        order.changeChangeReason(note);
         order.changeStatus(OrderStatus.ANULADO);
         order.changeAmounts(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
         releaseTable(order);
@@ -384,7 +405,8 @@ public class OrdersServiceImpl implements OrdersService {
         return new OrdersView(o.getId(), o.getBusiness().getId(), o.getBranch().getId(), o.getNumber(),
                 o.getSalesChannel(), o.getStatus(), o.getCustomer() == null ? null : o.getCustomer().getId(),
                 o.getDiningTable() == null ? null : o.getDiningTable().getId(), o.getGuestCount(),
-                o.getSubtotal(), o.getDiscount(), o.getTax(), o.getDeliveryFee(), o.getTotal(), o.getNotes());
+                o.getSubtotal(), o.getDiscount(), o.getTax(), o.getDeliveryFee(), o.getTotal(), o.getNotes(),
+                o.getRecordDate(), o.getCreatedAt());
     }
 
     private OrdersItemView itemView(OrderItem i) {

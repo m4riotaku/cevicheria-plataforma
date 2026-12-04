@@ -45,7 +45,7 @@ public class ComboOptionServiceImpl implements ComboOptionService {
 
     @Override
     public ComboOption save(ComboOption comboOption) {
-        return comboOptionRepository.save(comboOption);
+        return comboOptionRepository.save(com.cevicheria.platform.util.EntityValidation.forCreate(comboOption));
     }
 
     @Override

@@ -119,6 +119,11 @@ public class SupplierServiceImpl implements SupplierService {
     }
 
     private void validateRelations(Supplier current) {
+        String type = current.getDocumentType() == null ? "" : current.getDocumentType().trim().toUpperCase();
+        if ("RUC".equals(type) && !com.cevicheria.platform.util.PeruDocuments.isValidRuc(current.getDocumentNumber()))
+            throw new com.cevicheria.platform.handlerException.BadRequestException("El RUC del proveedor no es válido");
+        if ("DNI".equals(type) && !com.cevicheria.platform.util.PeruDocuments.isValidDni(current.getDocumentNumber()))
+            throw new com.cevicheria.platform.handlerException.BadRequestException("El DNI del proveedor debe tener 8 dígitos");
         repository.findByBusinessIdAndDocumentTypeAndDocumentNumber(
                         current.getBusiness().getId(), current.getDocumentType(), current.getDocumentNumber())
                 .filter(existing -> !Objects.equals(existing.getId(), current.getId()))

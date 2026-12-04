@@ -17,6 +17,7 @@ import com.cevicheria.platform.dto.BusinessRequest;
 import com.cevicheria.platform.dto.BusinessResponse;
 import com.cevicheria.platform.model.Business;
 import com.cevicheria.platform.service.BusinessService;
+import com.cevicheria.platform.security.UsersAccessService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -26,10 +27,17 @@ import lombok.RequiredArgsConstructor;
 public class BusinessController {
 
     private final BusinessService businessService;
+    private final UsersAccessService access;
+
+    /** La plataforma ve todos los negocios; cada usuario, solo aquellos a los que pertenece. */
+    private boolean visible(Business business) {
+        return access.isSuperAdmin() || access.isMember(business.getId());
+    }
 
     @GetMapping
     public List<BusinessResponse> getAll() {
         return businessService.getAll().stream()
+                .filter(this::visible)
                 .map(BusinessController::toResponse)
                 .toList();
     }
@@ -37,6 +45,7 @@ public class BusinessController {
     @GetMapping("/active")
     public List<BusinessResponse> getActive() {
         return businessService.getActive().stream()
+                .filter(this::visible)
                 .map(BusinessController::toResponse)
                 .toList();
     }

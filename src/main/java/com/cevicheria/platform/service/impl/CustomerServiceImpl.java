@@ -56,7 +56,7 @@ public class CustomerServiceImpl implements CustomerService {
 
 	@Override
 	public Customer saveCustomer(Customer customer) {
-	    return customerRepository.save(customer);
+	    return customerRepository.save(com.cevicheria.platform.util.EntityValidation.forCreate(customer));
 	}
 
 	@Override

@@ -36,7 +36,7 @@ public class InventoryOperationDetailServiceImpl implements InventoryOperationDe
 
     @Override
     public InventoryOperationDetail save(InventoryOperationDetail detail) {
-        return detailRepository.save(detail);
+        return detailRepository.save(com.cevicheria.platform.util.EntityValidation.forCreate(detail));
     }
 
     @Override

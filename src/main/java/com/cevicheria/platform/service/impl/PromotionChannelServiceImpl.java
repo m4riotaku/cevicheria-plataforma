@@ -43,7 +43,7 @@ public class PromotionChannelServiceImpl implements PromotionChannelService {
 
     @Override
     public PromotionChannel save(PromotionChannel promotionChannel) {
-        return promotionChannelRepository.save(promotionChannel);
+        return promotionChannelRepository.save(com.cevicheria.platform.util.EntityValidation.forCreate(promotionChannel));
     }
 
     @Override

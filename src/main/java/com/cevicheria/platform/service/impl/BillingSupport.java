@@ -1,5 +1,6 @@
 package com.cevicheria.platform.service.impl;
 
+import com.cevicheria.platform.handlerException.ForbiddenOperationException;
 import com.cevicheria.platform.handlerException.BadRequestException;
 import com.cevicheria.platform.handlerException.ResourceConflictException;
 import com.cevicheria.platform.handlerException.ResourceNotFoundException;
@@ -103,6 +104,20 @@ public class BillingSupport {
 
     public void write(Long businessId, Long branchId, String permission) {
         access.requireBranchPermission(businessId, branchId, permission);
+    }
+
+    /** Pasa si el usuario tiene al menos uno de los permisos en el local (p. ej. leer cuentas para cobrar). */
+    public void writeAny(Long businessId, Long branchId, String... permissions) {
+        ForbiddenOperationException last = null;
+        for (String permission : permissions) {
+            try {
+                access.requireBranchPermission(businessId, branchId, permission);
+                return;
+            } catch (ForbiddenOperationException e) {
+                last = e;
+            }
+        }
+        if (last != null) throw last;
     }
 
     public void businessWrite(Long businessId) {

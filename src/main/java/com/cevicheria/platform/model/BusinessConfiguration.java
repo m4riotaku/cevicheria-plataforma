@@ -1,7 +1,10 @@
 package com.cevicheria.platform.model;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+
 import com.cevicheria.platform.handlerException.InvalidEntityDataException;
 import com.cevicheria.platform.model.enums.InvoiceEnvironment;
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -20,7 +23,7 @@ import org.hibernate.generator.EventType;
 
 @Getter
 @Entity
-@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@NoArgsConstructor(access = AccessLevel.PROTECTED, onConstructor_ = @JsonCreator)
 public class BusinessConfiguration {
 
     @Id
@@ -34,6 +37,7 @@ public class BusinessConfiguration {
     private String billingProvider;
 
     @Generated(event = EventType.INSERT)
+    @Column(insertable = false, updatable = false)
     private LocalDateTime createdAt;
 
     @MapsId

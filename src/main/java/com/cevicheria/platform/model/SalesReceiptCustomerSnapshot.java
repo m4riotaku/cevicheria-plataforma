@@ -1,5 +1,7 @@
 package com.cevicheria.platform.model;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+
 import com.cevicheria.platform.handlerException.InvalidEntityDataException;
 import com.cevicheria.platform.model.id.SalesReceiptCustomerSnapshotId;
 import jakarta.persistence.EmbeddedId;
@@ -14,7 +16,7 @@ import lombok.NoArgsConstructor;
 
 @Getter
 @Entity
-@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@NoArgsConstructor(access = AccessLevel.PROTECTED, onConstructor_ = @JsonCreator)
 public class SalesReceiptCustomerSnapshot {
 
     @EmbeddedId
@@ -64,6 +66,15 @@ public class SalesReceiptCustomerSnapshot {
                 && !business.getId().equals(branch.getBusiness().getId())) {
             throw new InvalidEntityDataException("El local no pertenece al negocio seleccionado");
         }
+        validateDocumentPair(this.documentType, this.documentNumber);
+    }
+
+    /** Corrige los datos del cliente mientras el comprobante sigue en borrador. */
+    public void correct(String customerName, String documentType, String documentNumber, String address) {
+        changeCustomerName(customerName);
+        changeDocumentType(documentType);
+        changeDocumentNumber(documentNumber);
+        changeAddress(address);
         validateDocumentPair(this.documentType, this.documentNumber);
     }
 

@@ -46,6 +46,10 @@ public class IngredientServiceImpl implements IngredientService {
 
     @Override
     public Ingredient save(Ingredient ingredient) {
+        if (ingredient.getId() != null) throw new com.cevicheria.platform.handlerException.BadRequestException("Para crear no se envía id");
+        ingredient.changeName(ingredient.getName());
+        ingredient.changeCode(ingredient.getCode());
+        ingredient.changeBaseUnit(ingredient.getBaseUnit());
         return ingredientRepository.save(ingredient);
     }
 

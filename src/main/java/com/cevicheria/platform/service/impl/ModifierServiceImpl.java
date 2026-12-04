@@ -55,7 +55,7 @@ public class ModifierServiceImpl implements ModifierService {
 
     @Override
     public Modifier save(Modifier modifier) {
-        return modifierRepository.save(modifier);
+        return modifierRepository.save(com.cevicheria.platform.util.EntityValidation.forCreate(modifier));
     }
 
     @Override

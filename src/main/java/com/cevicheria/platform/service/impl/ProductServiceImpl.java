@@ -89,7 +89,7 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     public Product save(Product product) {
-        return productRepository.save(product);
+        return productRepository.save(com.cevicheria.platform.util.EntityValidation.forCreate(product));
     }
 
     @Override

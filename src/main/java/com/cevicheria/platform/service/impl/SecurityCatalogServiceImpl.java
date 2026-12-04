@@ -32,13 +32,13 @@ public class SecurityCatalogServiceImpl implements SecurityCatalogService {
 
     @Override
     public List<SecurityCatalogResponse> permissions() {
-        access.requireSuperAdmin();
+        access.currentUserId();
         return permissions.findAll(Sort.by("id"))
                 .stream().map(this::permissionResponse).toList();
     }
     @Override
     public SecurityCatalogResponse permission(Long id) {
-        access.requireSuperAdmin();
+        access.currentUserId();
         return permissionResponse(permissionEntity(id));
     }
     @Override

@@ -15,6 +15,7 @@ import com.cevicheria.platform.controller.ReservationController;
 public class DeliveryExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiError> handleInvalidBody(HttpMessageNotReadableException ex) {
+        org.slf4j.LoggerFactory.getLogger(getClass()).warn("Cuerpo JSON no válido: {}", ex.getMostSpecificCause().toString());
         return ResponseEntity.badRequest().body(new ApiError(400, "El cuerpo de la solicitud contiene datos inválidos"));
     }
 

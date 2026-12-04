@@ -40,7 +40,7 @@ public class ModifierIngredientServiceImpl implements ModifierIngredientService 
 
     @Override
     public ModifierIngredient save(ModifierIngredient ingredient) {
-        return modifierIngredientRepository.save(ingredient);
+        return modifierIngredientRepository.save(com.cevicheria.platform.util.EntityValidation.forCreate(ingredient));
     }
 
     @Override

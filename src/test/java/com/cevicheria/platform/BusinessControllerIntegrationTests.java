@@ -1,6 +1,13 @@
 package com.cevicheria.platform;
 
+import com.cevicheria.platform.model.UserAccount;
+import com.cevicheria.platform.model.enums.PlatformRole;
+import com.cevicheria.platform.repository.UserAccountRepository;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
@@ -26,6 +33,26 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class BusinessControllerIntegrationTests {
 
     @Autowired ApplicationContext context;
+    @Autowired UserAccountRepository accounts;
+    private Long adminId;
+
+    @BeforeEach
+    void signInAdministrator() {
+        UserAccount account = new UserAccount("administrador_prueba", "admin@example.test", "test-password-hash");
+        account.changePlatformRole(PlatformRole.SUPERADMIN);
+        adminId = accounts.saveAndFlush(account).getId();
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(adminId.toString(), null, java.util.List.of()));
+    }
+
+    @AfterEach
+    void clearSession() {
+        SecurityContextHolder.clearContext();
+        if (adminId != null) {
+            accounts.deleteById(adminId);
+            adminId = null;
+        }
+    }
 
     @Test
     void businessEndpointsExposeCrudAndUseScopedIdentifiers() throws Exception {

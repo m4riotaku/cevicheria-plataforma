@@ -47,6 +47,10 @@ public class RecipeServiceImpl implements RecipeService {
 
     @Override
     public Recipe save(Recipe recipe) {
+        if (recipe.getId() != null) throw new com.cevicheria.platform.handlerException.BadRequestException("Para crear no se envía id");
+        recipe.changeVersion(recipe.getVersion());
+        recipe.changeServings(recipe.getServings());
+        recipe.changeYieldRatio(recipe.getYieldRatio());
         return recipeRepository.save(recipe);
     }
 

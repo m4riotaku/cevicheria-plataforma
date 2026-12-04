@@ -16,5 +16,8 @@ public record PaymentView(
         BigDecimal amount,
         BigDecimal tip,
         BigDecimal amountReceived,
-        BigDecimal changeAmount
+        BigDecimal changeAmount,
+        java.time.LocalDateTime recordDate,
+        java.time.LocalDateTime verifiedAt,
+        String externalReference
 ) {}

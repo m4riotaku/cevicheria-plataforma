@@ -58,7 +58,7 @@ public class UsersOrganizationServiceImpl implements UsersOrganizationService {
     @Override
     @Transactional
     public UserBusinessResponse registerAccount(Long businessId, BusinessUserCreateRequest request) {
-        access.requireBusinessOwner(businessId);
+        access.requireOwnerOrPlatform(businessId);
         if (request == null) throw new BadRequestException("Datos de cuenta obligatorios");
         if ((request.branchId() == null) != (request.roleId() == null)) {
             throw new BadRequestException("Se requieren branchId y roleId juntos");
@@ -91,7 +91,7 @@ public class UsersOrganizationServiceImpl implements UsersOrganizationService {
 
     @Override
     public List<UserBusinessResponse> members(Long businessId) {
-        access.requireBusinessOwner(businessId);
+        access.requireOwnerOrPlatform(businessId);
         return members.findByBusinessIdOrderByIdAsc(businessId).stream().map(this::memberResponse).toList();
     }
 
@@ -113,7 +113,7 @@ public class UsersOrganizationServiceImpl implements UsersOrganizationService {
 
     @Override
     public UserBusinessResponse member(Long businessId, Long id) {
-        access.requireBusinessOwner(businessId);
+        access.requireOwnerOrPlatform(businessId);
         return memberEntity(businessId, id);
     }
 
@@ -124,7 +124,7 @@ public class UsersOrganizationServiceImpl implements UsersOrganizationService {
     @Override
     @Transactional
     public UserBusinessResponse addMember(Long businessId, UserBusinessRequest request) {
-        access.requireBusinessOwner(businessId);
+        access.requireOwnerOrPlatform(businessId);
         if (request == null || request.userId() == null) {
             throw new BadRequestException("Se requiere userId");
         }
@@ -144,7 +144,7 @@ public class UsersOrganizationServiceImpl implements UsersOrganizationService {
     @Override
     @Transactional
     public UserBusinessResponse changeMember(Long businessId, Long id, UserBusinessRequest request) {
-        access.requireBusinessOwner(businessId);
+        access.requireOwnerOrPlatform(businessId);
         if (request == null) throw new BadRequestException("Datos obligatorios");
         UserBusiness member = memberValue(businessId, id);
         if (request.userId() != null && !request.userId().equals(member.getUserAccount().getId())) {
@@ -158,7 +158,7 @@ public class UsersOrganizationServiceImpl implements UsersOrganizationService {
     @Override
     @Transactional
     public void deactivateMember(Long businessId, Long id) {
-        access.requireBusinessOwner(businessId);
+        access.requireOwnerOrPlatform(businessId);
         UserBusiness member = memberValue(businessId, id);
         checkLastOwner(businessId, member, null, false);
         member.deactivate();
