@@ -51,6 +51,7 @@ public class GlobalExceptionHandler
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiError> handleInvalidBody(HttpMessageNotReadableException ex)
     {
+        org.slf4j.LoggerFactory.getLogger(getClass()).warn("Cuerpo JSON no válido: {}", ex.getMostSpecificCause().toString());
         return error(HttpStatus.BAD_REQUEST,
                 "El cuerpo de la solicitud contiene datos inválidos");
     }

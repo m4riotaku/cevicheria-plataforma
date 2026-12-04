@@ -78,6 +78,29 @@ public class InventoryBatchServiceImpl implements InventoryBatchService {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional
+    public InventoryBatch correct(Long id, com.cevicheria.platform.dto.BatchUpdateRequest r) {
+        if (r == null) throw new com.cevicheria.platform.handlerException.BadRequestException("Indica qué corregir del lote");
+        InventoryBatch current = getById(id);
+        if (r.dueOn() != null) {
+            if (current.getReceivedAt() != null && r.dueOn().isBefore(current.getReceivedAt().toLocalDate()))
+                throw new com.cevicheria.platform.handlerException.BadRequestException("El vencimiento no puede ser anterior a la recepción");
+            current.changeDueOn(r.dueOn());
+        }
+        if (r.status() != null && r.status() != current.getStatus()) {
+            var apto = com.cevicheria.platform.model.enums.InventoryBatchStatus.APTO;
+            var bloqueado = com.cevicheria.platform.model.enums.InventoryBatchStatus.BLOQUEADO;
+            boolean toggle = (r.status() == bloqueado && current.getStatus() == apto) || (r.status() == apto && current.getStatus() == bloqueado);
+            if (!toggle) throw new com.cevicheria.platform.handlerException.BadRequestException("Un lote solo puede bloquearse o desbloquearse");
+            if (r.status() == bloqueado && (r.blockReason() == null || r.blockReason().isBlank()))
+                throw new com.cevicheria.platform.handlerException.BadRequestException("Indica por qué se bloquea el lote");
+            current.changeStatus(r.status());
+            current.changeBlockReason(r.status() == bloqueado ? r.blockReason().trim() : null);
+        }
+        return batchRepository.save(current);
+    }
+
+    @Override
     public void deleteById(Long id) {
         batchRepository.delete(getById(id));
     }
