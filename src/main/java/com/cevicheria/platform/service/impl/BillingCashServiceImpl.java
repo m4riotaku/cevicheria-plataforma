@@ -77,6 +77,17 @@ public class BillingCashServiceImpl implements BillingCashService {
                 .setParameter("method", PaymentMethod.EFECTIVO)
                 .getSingleResult();
         guard.check(missing == 0, "Hay cobros en efectivo verificados sin movimiento de caja");
+        BigDecimal expected = expectedCash(shift);
+        guard.check(expected.signum() >= 0, "Los movimientos superan el saldo inicial de caja");
+        shift.changeExpectedCash(expected);
+        shift.changeNotes(r.notes());
+        shift.closeShift(LocalDateTime.now(), r.countedCash());
+        em.flush();
+        em.refresh(shift);
+        return shiftView(shift);
+    }
+    /** Fondo inicial más ingresos menos egresos en efectivo del turno. */
+    private BigDecimal expectedCash(CashShift shift) {
         List<CashMovement> movements = em.createQuery(
                         "select m from CashMovement m where m.cashShift.id = :shift "
                                 + "and m.financialAccount.id = :account", CashMovement.class)
@@ -88,18 +99,15 @@ public class BillingCashServiceImpl implements BillingCashService {
             expected = "INGRESO".equals(m.getType()) ? expected.add(m.getAmount())
                     : expected.subtract(m.getAmount());
         }
-        guard.check(expected.signum() >= 0, "Los movimientos superan el saldo inicial de caja");
-        shift.changeExpectedCash(expected);
-        shift.changeNotes(r.notes());
-        shift.closeShift(LocalDateTime.now(), r.countedCash());
-        em.flush();
-        em.refresh(shift);
-        return shiftView(shift);
+        return expected;
     }
+
     private ShiftView shiftView(CashShift s) {
+        // Abierto: el esperado se calcula en vivo (el guardado solo se fija al cerrar).
+        BigDecimal expected = s.getStatus() == CashShiftStates.ABIERTO ? expectedCash(s) : s.getExpectedCash();
         return new ShiftView(s.getId(), s.getBusiness().getId(), s.getBranch().getId(),
                 s.getCashRegister().getId(), s.getResponsibleEmployee().getId(), s.getStatus(),
-                s.getOpenedAt(), s.getClosedAt(), s.getOpeningFund(), s.getExpectedCash(),
+                s.getOpenedAt(), s.getClosedAt(), s.getOpeningFund(), expected,
                 s.getCountedCash(), s.getDifference());
     }
 
