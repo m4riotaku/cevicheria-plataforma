@@ -138,6 +138,7 @@ public class OrdersServiceImpl implements OrdersService {
     public OrdersView close(Long b, Long br, Long id) {
         guard.write(b, br, "PEDIDOS");
         CustomerOrder order = localOrder(b, br, id);
+        if (order.getStatus() == OrderStatus.CERRADO) return view(order);
         guard.check(order.getStatus() == OrderStatus.ENTREGADO, "Primero entrega todos los productos");
         em.lock(order, LockModeType.PESSIMISTIC_WRITE);
         if (order.getSalesChannel() == SalesChannel.DELIVERY) {
@@ -406,14 +407,14 @@ public class OrdersServiceImpl implements OrdersService {
                 o.getSalesChannel(), o.getStatus(), o.getCustomer() == null ? null : o.getCustomer().getId(),
                 o.getDiningTable() == null ? null : o.getDiningTable().getId(), o.getGuestCount(),
                 o.getSubtotal(), o.getDiscount(), o.getTax(), o.getDeliveryFee(), o.getTotal(), o.getNotes(),
-                o.getRecordDate(), o.getCreatedAt());
+                o.getRecordDate(), o.getCreatedAt(), o.getDeliveryAddress(), o.getContactPhone());
     }
 
     private OrdersItemView itemView(OrderItem i) {
         return new OrdersItemView(i.getId(), i.getOrder().getId(), i.getProduct().getId(),
                 i.getPreparationArea() == null ? null : i.getPreparationArea().getId(),
                 i.getDescription(), i.getQuantity(), i.getUnitPrice(), i.getSubtotal(), i.getTax(),
-                i.getTotal(), i.getStatus());
+                i.getTotal(), i.getStatus(), i.getConfirmedAt());
     }
 
     private OrdersModifierView modifierView(OrderItemModifier m) {

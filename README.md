@@ -38,3 +38,17 @@ El proyecto incluye Maven Wrapper. En Windows, `./mvnw.cmd clean package` genera
 | [MarcoGZRo](https://github.com/MarcoGZRo) | Colaborador |
 | [KEV1Npkrl](https://github.com/KEV1Npkrl) | Colaborador |
 | [v0oidzx](https://github.com/v0oidzx) | Pruebas |
+
+### Consultas de documentos y aceptación de términos
+
+Caja consulta DNI y RUC mediante APIsPerú. Configure `APISPERU_TOKEN` en el entorno del proceso Java y reinicie el servicio. La consulta requiere el permiso de facturación de la sucursal y permite continuar con ingreso manual cuando el proveedor no responde.
+
+Antes de desplegar esta versión, ejecute [la migración de aceptación de términos](sql/20261204_operacion.sql) en la base de la plataforma. Cada usuario registra la versión aceptada una vez.
+
+### Despliegue en cPanel
+
+La rama de despliegue es `development`. El webhook verifica la firma de GitHub y llama a `/home/cevicherias/private/deploy.sh`. cPanel utiliza esa misma entrada. Instale `scripts/deploy-entrypoint.sh` como el script privado, conservando antes una copia del anterior. Esa entrada actualiza `development` con avance rápido y ejecuta `scripts/deploy-vps.sh`. El arranque se realiza mediante `/home/cevicherias/start.sh`, que carga `/home/cevicherias/private/application.yaml`.
+
+Antes de instalar esta versión, aplique `sql/20261204_operacion.sql` en la base del servidor. Guarde `APISPERU_TOKEN=valor` en `/home/cevicherias/private/apisperu.env`, con permisos `600`. Instale el `webhook.php` actualizado en la ubicación configurada en GitHub. El script privado anterior descargaba `main`, copiaba la configuración privada al código y arrancaba con Maven. El nuevo utiliza el JAR y la configuración externa del `start.sh` existente.
+
+El despliegue ejecuta las pruebas, conserva el JAR anterior y comprueba que la ruta protegida de autenticación responda. Después deben verificarse el login y una venta completa. El commit desplegado queda registrado en `/home/cevicherias/private/deployed-backend.commit`. Si falla el arranque, se restaura el JAR anterior.

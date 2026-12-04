@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class AuthController
 {
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final AuthService authService;
     private final UsersAccessService access;
 
@@ -28,6 +29,19 @@ public class AuthController
     @GetMapping("/auth/me")
     public AuthUserResponse me() {
         return authService.me();
+    }
+
+    @GetMapping("/auth/consent")
+    public boolean consent() {
+        return jdbc.queryForObject("select count(*) from user_terms_acceptance where user_id = ? and version = ?", Integer.class,
+                access.currentUserId(), "2026-12-02") > 0;
+    }
+
+    @PostMapping("/auth/consent")
+    public void accept(@RequestParam String version) {
+        if (!"2026-12-02".equals(version)) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST);
+        jdbc.update("insert into user_terms_acceptance (user_id, version) values (?, ?) on duplicate key update version = values(version)",
+                access.currentUserId(), version);
     }
 
     @GetMapping("/auth/access")

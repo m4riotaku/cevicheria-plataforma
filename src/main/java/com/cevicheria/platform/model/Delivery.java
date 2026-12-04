@@ -120,11 +120,9 @@ public class Delivery {
     }
 
     public void changeDriverName(String value) {
-        if (value == null) {
-            throw new InvalidEntityDataException("El driver nombre es obligatorio");
-        }
-        if (value.isBlank()) {
-            throw new InvalidEntityDataException("El driver nombre no puede estar vacío");
+        if (value == null || value.isBlank()) {
+            this.driverName = null;
+            return;
         }
         String normalized = value.trim();
         if (normalized.length() > 150) {

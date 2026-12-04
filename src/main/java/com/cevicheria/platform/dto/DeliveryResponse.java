@@ -21,5 +21,5 @@ public record DeliveryResponse(
         LocalDateTime deliveredAt,
         DeliveryStatus status,
         String addressReference,
-        LocalDateTime createdAt) {
+        LocalDateTime createdAt, BigDecimal outstandingAmount) {
 }
