@@ -1,5 +1,7 @@
 package com.cevicheria.platform.model;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+
 import com.cevicheria.platform.handlerException.InvalidEntityDataException;
 import com.cevicheria.platform.model.enums.TaxRegimesCode;
 import jakarta.persistence.Entity;
@@ -15,7 +17,7 @@ import lombok.NoArgsConstructor;
 import java.util.Locale;
 
 @Getter
-@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@NoArgsConstructor(access = AccessLevel.PROTECTED, onConstructor_ = @JsonCreator)
 @Entity
 public class TaxRegimes {
 

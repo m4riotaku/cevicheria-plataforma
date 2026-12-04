@@ -1,5 +1,7 @@
 package com.cevicheria.platform.model;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 import com.cevicheria.platform.handlerException.InvalidEntityDataException;
@@ -25,7 +27,7 @@ import org.hibernate.type.SqlTypes;
 @JsonIgnoreProperties({"passwordHash", "accessTokenHash", "passwordResetTokenHash", "passwordResetTokenExpiresAt", "sessionVersion"})
 @Getter
 @Entity
-@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@NoArgsConstructor(access = AccessLevel.PROTECTED, onConstructor_ = @JsonCreator)
 public class UserAccount
 {
     @Id

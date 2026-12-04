@@ -1,5 +1,7 @@
 package com.cevicheria.platform.model;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+
 import com.cevicheria.platform.handlerException.InvalidEntityDataException;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
@@ -24,7 +26,7 @@ import org.hibernate.generator.EventType;
 @Getter
 @Entity
 @Table(uniqueConstraints = @UniqueConstraint(columnNames = {"business_id", "branch_id", "order_id"}))
-@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@NoArgsConstructor(access = AccessLevel.PROTECTED, onConstructor_ = @JsonCreator)
 public class Delivery {
 
     @Id

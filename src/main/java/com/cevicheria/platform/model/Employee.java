@@ -1,5 +1,7 @@
 package com.cevicheria.platform.model;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 import com.cevicheria.platform.handlerException.InvalidEntityDataException;
@@ -22,7 +24,7 @@ import org.hibernate.generator.EventType;
 @JsonIgnoreProperties(value = {"business", "documentType", "documentNumber", "phone", "email", "hireDate", "terminationDate", "notes"}, allowSetters = true)
 @Getter
 @Entity
-@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@NoArgsConstructor(access = AccessLevel.PROTECTED, onConstructor_ = @JsonCreator)
 public class Employee {
 
     @Id
