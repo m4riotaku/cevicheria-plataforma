@@ -1,5 +1,7 @@
 package com.cevicheria.platform.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
 import com.cevicheria.platform.handlerException.InvalidEntityDataException;
 import com.cevicheria.platform.model.enums.SalesChannel;
 import jakarta.persistence.Entity;
@@ -19,6 +21,8 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
+// La carta del local ya está filtrada por negocio y local: no se repiten en cada plato.
+@JsonIgnoreProperties(value = {"business", "branch"}, allowSetters = true)
 @Getter
 @Entity
 @NoArgsConstructor(access = AccessLevel.PROTECTED)

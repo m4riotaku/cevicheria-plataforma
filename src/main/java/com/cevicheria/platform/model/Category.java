@@ -1,5 +1,7 @@
 package com.cevicheria.platform.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
 import com.cevicheria.platform.handlerException.InvalidEntityDataException;
 import com.cevicheria.platform.model.enums.CategoryType;
 import jakarta.persistence.Entity;
@@ -18,6 +20,7 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
+@JsonIgnoreProperties(value = {"business"}, allowSetters = true)
 @Getter
 @Entity
 @NoArgsConstructor(access = AccessLevel.PROTECTED)

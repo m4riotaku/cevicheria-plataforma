@@ -223,7 +223,12 @@ public class InventoryOperationServiceImpl implements InventoryOperationService 
         }
         for (Map.Entry<Long, BigDecimal> entry : totals.entrySet()) {
             BigDecimal available = batches(order, entry.getKey()).stream().map(InventoryBatch::getOnHandQuantity).reduce(BigDecimal.ZERO, BigDecimal::add);
-            if (available.compareTo(entry.getValue()) < 0) throw new ResourceConflictException("Stock insuficiente o sin lotes aptos para el insumo " + entry.getKey());
+            if (available.compareTo(entry.getValue()) < 0) {
+                Ingredient missing = em.find(Ingredient.class, entry.getKey());
+                String name = missing == null ? "#" + entry.getKey() : missing.getName();
+                throw new ResourceConflictException("No hay stock suficiente de " + name
+                        + " para este pedido. Quita el plato o registra una compra o ajuste de inventario.");
+            }
         }
         InventoryOperation operation = new InventoryOperation(order.getBusiness(), order.getBranch(), InventoryOperationType.VENTA,
                 LocalDateTime.now(), key, order.getWaiter() == null ? responsible(order.getBusiness().getId()) : order.getWaiter());

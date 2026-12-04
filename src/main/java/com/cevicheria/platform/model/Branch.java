@@ -1,5 +1,8 @@
 package com.cevicheria.platform.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import com.cevicheria.platform.handlerException.InvalidEntityDataException;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -15,6 +18,8 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
+// El negocio y el responsable se exponen solo por id (businessId, responsibleEmployeeId).
+@JsonIgnoreProperties(value = {"business", "responsibleEmployee"}, allowSetters = true)
 @Getter
 @Entity
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -258,5 +263,15 @@ public class Branch {
 
     public void changeResponsibleEmployee(Employee value) {
         this.responsibleEmployee = value;
+    }
+
+    @JsonProperty("businessId")
+    public Long businessIdForJson() {
+        return business == null ? null : business.getId();
+    }
+
+    @JsonProperty("responsibleEmployeeId")
+    public Long responsibleEmployeeIdForJson() {
+        return responsibleEmployee == null ? null : responsibleEmployee.getId();
     }
 }
