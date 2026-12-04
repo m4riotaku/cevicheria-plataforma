@@ -25,4 +25,13 @@ public interface InventoryOperationService {
     void receivePurchase(Purchase purchase);
 
     void consumeOrder(CustomerOrder order);
+
+    /**
+     * Devuelve al inventario lo que se descontó para los detalles indicados de un pedido
+     * (platos que la cocina aún no empezó), a los mismos lotes de donde salió.
+     */
+    /** Registra una merma: descuenta del lote que vence primero y deja la operación en el kardex. */
+    com.cevicheria.platform.dto.WasteResponse registerWaste(com.cevicheria.platform.dto.WasteRequest request);
+
+    void returnOrderItems(CustomerOrder order, java.util.Collection<Long> orderItemIds, String reason);
 }

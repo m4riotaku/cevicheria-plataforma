@@ -58,10 +58,17 @@ public class InventoryBatchServiceImpl implements InventoryBatchService {
         if (batch.getDueOn() != null) {
             current.changeDueOn(batch.getDueOn());
         }
-        if (batch.getOnHandQuantity() != null) {
-            current.changeOnHandQuantity(batch.getOnHandQuantity());
+        if (batch.getOnHandQuantity() != null && batch.getOnHandQuantity().compareTo(current.getOnHandQuantity()) != 0) {
+            throw new com.cevicheria.platform.handlerException.BadRequestException(
+                    "La cantidad de un lote no se edita: registra una merma o una compra");
         }
-        if (batch.getStatus() != null) {
+        if (batch.getStatus() != null && batch.getStatus() != current.getStatus()) {
+            boolean toggle = (batch.getStatus() == com.cevicheria.platform.model.enums.InventoryBatchStatus.BLOQUEADO
+                    && current.getStatus() == com.cevicheria.platform.model.enums.InventoryBatchStatus.APTO)
+                    || (batch.getStatus() == com.cevicheria.platform.model.enums.InventoryBatchStatus.APTO
+                    && current.getStatus() == com.cevicheria.platform.model.enums.InventoryBatchStatus.BLOQUEADO);
+            if (!toggle) throw new com.cevicheria.platform.handlerException.BadRequestException(
+                    "Un lote solo puede bloquearse o desbloquearse");
             current.changeStatus(batch.getStatus());
         }
         if (batch.getBlockReason() != null) {

@@ -72,6 +72,7 @@ public class TenantGuardInterceptor implements HandlerInterceptor
             rule("^/inventory-movements(/.*)?$", InventoryMovement.class, STOCK, STOCK, false),
             rule("^/inventory-operations(/.*)?$", InventoryOperation.class, STOCK, STOCK, false),
             rule("^/inventory-operation-details(/.*)?$", null, STOCK, STOCK, false),
+            rule("^/inventory-waste(/.*)?$", null, STOCK, STOCK, false),
             rule("^/batch-controls(/.*)?$", BatchControl.class, STOCK, STOCK, false),
             rule("^/order-consumptions(/.*)?$", OrderConsumption.class, STOCK, STOCK, false),
             rule("^/supplier-brands(/.*)?$", SupplierBrand.class, SUPPLY, SUPPLY, false),
@@ -115,6 +116,18 @@ public class TenantGuardInterceptor implements HandlerInterceptor
     private static final Pattern BODY_BRANCH_ID = Pattern.compile("\"branchId\"\\s*:\\s*\"?(\\d+)");
     private static final Pattern BODY_BRANCH_REF = Pattern.compile("\"branch\"\\s*:\\s*\\{\\s*\"id\"\\s*:\\s*\"?(\\d+)");
 
+    // Kardex: saldos, lotes, movimientos, operaciones y consumos son el resultado de compras,
+    // ventas, anulaciones y mermas. Escribirlos directo descuadraría el inventario sin dejar rastro.
+    private static final List<Pattern> LEDGER = List.of(
+            Pattern.compile("^/inventory-balances(/.*)?$"),
+            Pattern.compile("^/inventory-batches(/.*)?$"),
+            Pattern.compile("^/inventory-movements(/.*)?$"),
+            Pattern.compile("^/inventory-operations(/.*)?$"),
+            Pattern.compile("^/inventory-operation-details(/.*)?$"),
+            Pattern.compile("^/order-consumptions(/.*)?$"));
+    // En un lote solo se corrige el vencimiento o se bloquea/desbloquea (la cantidad no).
+    private static final Pattern BATCH_EDIT = Pattern.compile("^/inventory-batches/\\d+$");
+
     private final UsersAccessService access;
     private final EntityManager em;
     private final TransactionTemplate readOnly;
@@ -146,6 +159,10 @@ public class TenantGuardInterceptor implements HandlerInterceptor
         if (rule == null) return true;
 
         boolean write = !("GET".equals(method) || "HEAD".equals(method));
+        if (write && LEDGER.stream().anyMatch(l -> l.matcher(path).matches())
+                && !("PUT".equals(method) && BATCH_EDIT.matcher(path).matches()))
+            throw new ForbiddenOperationException("El inventario solo cambia con compras, ventas, anulaciones o mermas registradas; "
+                    + "no se editan saldos, movimientos ni lotes directamente");
         boolean superAdmin = access.isSuperAdmin();
         Set<Long> businesses = new LinkedHashSet<>();
 
