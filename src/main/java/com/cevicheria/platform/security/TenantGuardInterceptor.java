@@ -187,6 +187,9 @@ public class TenantGuardInterceptor implements HandlerInterceptor
         }
 
         Object body = request.getAttribute(CachedBodyFilter.BODY_ATTRIBUTE);
+        // Crear nunca lleva id: con él, save() sobrescribiría un registro existente (incluso de otro negocio).
+        if ("POST".equals(method) && body instanceof String raw && hasTopLevelKey(raw, "id"))
+            throw new BadRequestException("Para crear un registro no se envía id");
         if (body instanceof String json && !json.isBlank())
         {
             addAll(businesses, BODY_BUSINESS_ID.matcher(json));
@@ -270,5 +273,39 @@ public class TenantGuardInterceptor implements HandlerInterceptor
         {
             return null;
         }
+    }
+
+    /** Busca una clave en el primer nivel de un objeto JSON (ignora objetos anidados y textos). */
+    static boolean hasTopLevelKey(String json, String key)
+    {
+        int depth = 0;
+        boolean inString = false, escaped = false;
+        StringBuilder token = null;
+        for (int i = 0; i < json.length(); i++)
+        {
+            char c = json.charAt(i);
+            if (inString)
+            {
+                if (escaped) escaped = false;
+                else if (c == '\\') escaped = true;
+                else if (c == '"')
+                {
+                    inString = false;
+                    if (depth == 1 && token != null)
+                    {
+                        int j = i + 1;
+                        while (j < json.length() && Character.isWhitespace(json.charAt(j))) j++;
+                        if (j < json.length() && json.charAt(j) == ':' && key.equals(token.toString())) return true;
+                    }
+                    token = null;
+                }
+                else if (token != null) token.append(c);
+                continue;
+            }
+            if (c == '"') { inString = true; token = new StringBuilder(); }
+            else if (c == '{' || c == '[') depth++;
+            else if (c == '}' || c == ']') depth--;
+        }
+        return false;
     }
 }

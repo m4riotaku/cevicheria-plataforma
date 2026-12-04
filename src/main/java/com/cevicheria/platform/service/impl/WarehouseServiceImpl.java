@@ -45,6 +45,8 @@ public class WarehouseServiceImpl implements WarehouseService {
 
     @Override
     public Warehouse save(Warehouse warehouse) {
+        if (warehouse.getId() != null) throw new com.cevicheria.platform.handlerException.BadRequestException("Para crear no se envía id");
+        warehouse.changeName(warehouse.getName());
         return warehouseRepository.save(warehouse);
     }
 
