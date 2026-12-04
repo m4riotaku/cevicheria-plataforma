@@ -1,4 +1,3 @@
-
 <?php
 declare(strict_types=1);
 
@@ -52,7 +51,7 @@ $data = json_decode($payload, true);
 if (
     !is_array($data) ||
     $event !== 'push' ||
-    ($data['ref'] ?? '') !== 'refs/heads/main' ||
+    ($data['ref'] ?? '') !== 'refs/heads/development' ||
     ($data['repository']['full_name'] ?? '') !== 'm4riotaku/cevicheria-plataforma' ||
     ($data['deleted'] ?? false)
 ) {
@@ -65,18 +64,9 @@ if (!function_exists('exec')) {
     exit('Command execution disabled');
 }
 
-$script = 'set -e; ' .
-    '/usr/bin/git -C ' . escapeshellarg($repo) .
-    ' pull --ff-only origin main; ' .
-    '/usr/local/cpanel/bin/uapi --output=json ' .
-    'VersionControlDeployment create repository_root=' .
-    escapeshellarg($repo);
-
-$command = '/usr/bin/nohup /usr/bin/flock -w 300 ' .
-    escapeshellarg($private . '/deploy.lock') .
-    ' /bin/bash -lc ' . escapeshellarg($script) .
-    ' >> ' . escapeshellarg($private . '/deploy.log') .
-    ' 2>&1 < /dev/null &';
+$command = '/usr/bin/nohup /bin/bash ' .
+    escapeshellarg($private . '/deploy.sh') .
+    ' > /dev/null 2>&1 < /dev/null &';
 
 exec($command);
 

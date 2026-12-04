@@ -240,6 +240,7 @@ public class BillingSalesServiceImpl implements BillingSalesService {
         }
         validateBuyer(v);
         v.changeStatus(SalesReceiptStates.EMITIDO);
+            OrderCompletion.afterFulfillment(em, v.getOrderBill().getOrder());
         return receiptView(v);
     }
     /**

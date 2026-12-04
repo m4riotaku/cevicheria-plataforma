@@ -127,6 +127,8 @@ public class DeliveryServiceImpl implements DeliveryService {
             throw new BadRequestException("El campo deliveryZoneId no se puede modificar");
         }
         applyChanges(current, request);
+        if (current.getStatus() == DeliveryStatus.EN_RUTA && current.getDriverName() == null && current.getDriverEmployee() == null)
+            throw new BadRequestException("Asigna un repartidor antes de despachar");
         if (current.getStatus() == DeliveryStatus.EN_RUTA && current.getDispatchedAt() == null)
             current.changeDispatchedAt(LocalDateTime.now());
         if (current.getStatus() == DeliveryStatus.ENTREGADO) {
@@ -140,6 +142,7 @@ public class DeliveryServiceImpl implements DeliveryService {
                 item.changeDeliveredAt(current.getDeliveredAt());
             }
             current.getOrder().changeStatus(OrderStatus.ENTREGADO);
+            OrderCompletion.afterFulfillment(entityManager, current.getOrder());
         }
         validateRelations(current);
         synchronizeFee(current);
@@ -277,6 +280,9 @@ public class DeliveryServiceImpl implements DeliveryService {
     }
 
     private DeliveryResponse toResponse(Delivery current) {
+        var paid = entityManager.createQuery("select sum(a.amount) from PaymentApplication a where a.orderBill.order = :o and a.status = :s", java.math.BigDecimal.class)
+                .setParameter("o", current.getOrder()).setParameter("s", com.cevicheria.platform.model.enums.PaymentApplicationStates.APLICADA).getSingleResult();
+        var balance = current.getOrder().getTotal().subtract(paid == null ? java.math.BigDecimal.ZERO : paid).max(java.math.BigDecimal.ZERO);
         return new DeliveryResponse(
                 current.getId(),
                 current.getBusiness() == null ? null : current.getBusiness().getId(),
@@ -294,6 +300,6 @@ public class DeliveryServiceImpl implements DeliveryService {
                 current.getDeliveredAt(),
                 current.getStatus(),
                 current.getAddressReference(),
-                current.getCreatedAt());
+                current.getCreatedAt(), balance);
     }
 }

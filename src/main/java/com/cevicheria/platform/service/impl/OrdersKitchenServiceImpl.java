@@ -70,6 +70,7 @@ public class OrdersKitchenServiceImpl implements OrdersKitchenService {
                 .filter(i -> i.getStatus() != OrderItemStatus.ANULADO).toList();
         if (all.stream().allMatch(i -> i.getStatus() == OrderItemStatus.ENTREGADO)) {
             order.changeStatus(OrderStatus.ENTREGADO);
+            OrderCompletion.afterFulfillment(em, order);
         } else if (all.stream().allMatch(i -> i.getStatus() == OrderItemStatus.LISTO
                 || i.getStatus() == OrderItemStatus.ENTREGADO)) {
             order.changeStatus(OrderStatus.LISTO);
@@ -84,6 +85,6 @@ public class OrdersKitchenServiceImpl implements OrdersKitchenService {
         return new OrdersItemView(i.getId(), i.getOrder().getId(), i.getProduct().getId(),
                 i.getPreparationArea() == null ? null : i.getPreparationArea().getId(),
                 i.getDescription(), i.getQuantity(), i.getUnitPrice(), i.getSubtotal(), i.getTax(),
-                i.getTotal(), i.getStatus());
+                i.getTotal(), i.getStatus(), i.getConfirmedAt());
     }
 }
