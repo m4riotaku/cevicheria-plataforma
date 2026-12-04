@@ -42,7 +42,7 @@ public class PromotionBranchServiceImpl implements PromotionBranchService {
 
     @Override
     public PromotionBranch save(PromotionBranch promotionBranch) {
-        return promotionBranchRepository.save(promotionBranch);
+        return promotionBranchRepository.save(com.cevicheria.platform.util.EntityValidation.forCreate(promotionBranch));
     }
 
     @Override

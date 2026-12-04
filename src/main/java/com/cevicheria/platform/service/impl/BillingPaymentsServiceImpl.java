@@ -92,6 +92,7 @@ public class BillingPaymentsServiceImpl implements BillingPaymentsService {
         if (r.cashShiftId() != null) {
             CashShift shift = guard.local(CashShift.class, r.cashShiftId(), r.businessId(), r.branchId(),
                     CashShift::getBusiness, CashShift::getBranch);
+            em.refresh(shift, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
             guard.check(shift.getStatus() == CashShiftStates.ABIERTO, "El turno de caja está cerrado");
             guard.check(r.paymentMethod() == PaymentMethod.EFECTIVO,
                     "Solo los pagos en efectivo se asocian a turnos de caja");

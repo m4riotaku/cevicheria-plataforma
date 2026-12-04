@@ -40,7 +40,7 @@ public class OrderConsumptionServiceImpl implements OrderConsumptionService {
 
     @Override
     public OrderConsumption save(OrderConsumption consumption) {
-        return consumptionRepository.save(consumption);
+        return consumptionRepository.save(com.cevicheria.platform.util.EntityValidation.forCreate(consumption));
     }
 
     @Override

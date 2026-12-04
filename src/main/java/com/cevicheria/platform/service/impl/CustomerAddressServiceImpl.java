@@ -30,7 +30,7 @@ public class CustomerAddressServiceImpl implements CustomerAddressService {
 
 	@Override
 	public CustomerAddress saveCustomerAddress(CustomerAddress customer) {
-		return this.customerAddressRepository.save(customer);
+		return this.customerAddressRepository.save(com.cevicheria.platform.util.EntityValidation.forCreate(customer));
 	}
 
 	@Override

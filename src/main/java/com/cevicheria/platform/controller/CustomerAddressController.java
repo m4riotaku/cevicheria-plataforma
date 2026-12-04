@@ -24,8 +24,10 @@ public class CustomerAddressController {
 	private final CustomerAddressService customerAddressService;
 
 	@GetMapping
-	public List<CustomerAddress> getAllCustomerAddress() {
-		return this.customerAddressService.getAllCustomerAddress();
+	public List<CustomerAddress> getAllCustomerAddress(@org.springframework.web.bind.annotation.RequestParam Long businessId) {
+		return this.customerAddressService.getAllCustomerAddress().stream()
+				.filter(a -> a.getBusiness() != null && businessId.equals(a.getBusiness().getId()))
+				.toList();
 	}
 
 	@GetMapping("/{id}")

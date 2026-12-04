@@ -29,4 +29,36 @@ public final class PeruDocuments
     {
         return value != null && value.trim().matches("\\d{8}");
     }
+
+    /** Carné de extranjería o pasaporte: 6 a 12 letras o números. */
+    public static boolean isValidForeignId(String value)
+    {
+        return value != null && value.trim().matches("[A-Za-z0-9]{6,12}");
+    }
+
+    /** Normaliza el tipo de documento del cliente: DNI, RUC, CE o PASAPORTE; null si no es uno de ellos. */
+    public static String normalizeType(String type)
+    {
+        if (type == null) return null;
+        String t = type.trim().toUpperCase(java.util.Locale.ROOT);
+        return switch (t)
+        {
+            case "DNI", "RUC", "CE", "PASAPORTE" -> t;
+            case "CARNE", "CARNÉ", "CARNE DE EXTRANJERIA", "CARNÉ DE EXTRANJERÍA" -> "CE";
+            default -> null;
+        };
+    }
+
+    /** El número corresponde al tipo de documento indicado. */
+    public static boolean matchesType(String type, String number)
+    {
+        String t = normalizeType(type);
+        if (t == null || number == null) return false;
+        return switch (t)
+        {
+            case "DNI" -> isValidDni(number);
+            case "RUC" -> isValidRuc(number);
+            default -> isValidForeignId(number);
+        };
+    }
 }

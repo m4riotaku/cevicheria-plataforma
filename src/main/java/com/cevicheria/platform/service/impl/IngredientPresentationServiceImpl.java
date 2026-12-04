@@ -40,7 +40,7 @@ public class IngredientPresentationServiceImpl implements IngredientPresentation
 
     @Override
     public IngredientPresentation save(IngredientPresentation presentation) {
-        return presentationRepository.save(presentation);
+        return presentationRepository.save(com.cevicheria.platform.util.EntityValidation.forCreate(presentation));
     }
 
     @Override

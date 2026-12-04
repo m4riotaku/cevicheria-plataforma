@@ -67,6 +67,8 @@ public class BillingCashServiceImpl implements BillingCashService {
         guard.money(r.countedCash(), "countedCash", false);
         CashShift shift = guard.local(CashShift.class, id, b, br,
                 CashShift::getBusiness, CashShift::getBranch);
+        // Bloquea el turno: ningún cobro puede registrarse en él mientras se calcula el cierre.
+        em.refresh(shift, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         guard.check(shift.getStatus() == CashShiftStates.ABIERTO, "El turno ya está cerrado");
         Long missing = em.createQuery(
                         "select count(p) from Payment p where p.cashShift.id = :shift "
@@ -143,6 +145,7 @@ public class BillingCashServiceImpl implements BillingCashService {
         if (r.cashShiftId() != null) {
             CashShift shift = guard.local(CashShift.class, r.cashShiftId(), r.businessId(), r.branchId(),
                     CashShift::getBusiness, CashShift::getBranch);
+            em.refresh(shift, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
             guard.check(shift.getStatus() == CashShiftStates.ABIERTO, "No puedes registrar movimientos en un turno cerrado");
             guard.check(shift.getCashRegister().getCashAccount().getId().equals(account.getId()),
                     "La cuenta financiera no corresponde a la caja del turno");

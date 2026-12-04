@@ -15,6 +15,7 @@ import lombok.RequiredArgsConstructor;
 @Service
 @RequiredArgsConstructor
 public class InventoryBatchServiceImpl implements InventoryBatchService {
+    private final jakarta.persistence.EntityManager em;
 
     private final InventoryBatchRepository batchRepository;
 
@@ -46,7 +47,7 @@ public class InventoryBatchServiceImpl implements InventoryBatchService {
 
     @Override
     public InventoryBatch save(InventoryBatch batch) {
-        return batchRepository.save(batch);
+        return batchRepository.save(com.cevicheria.platform.util.EntityValidation.forCreate(batch));
     }
 
     @Override
@@ -82,6 +83,8 @@ public class InventoryBatchServiceImpl implements InventoryBatchService {
     public InventoryBatch correct(Long id, com.cevicheria.platform.dto.BatchUpdateRequest r) {
         if (r == null) throw new com.cevicheria.platform.handlerException.BadRequestException("Indica qué corregir del lote");
         InventoryBatch current = getById(id);
+        // Bloqueo y relectura: una merma o venta concurrente no puede perderse al guardar la corrección.
+        em.refresh(current, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         if (r.dueOn() != null) {
             if (current.getReceivedAt() != null && r.dueOn().isBefore(current.getReceivedAt().toLocalDate()))
                 throw new com.cevicheria.platform.handlerException.BadRequestException("El vencimiento no puede ser anterior a la recepción");

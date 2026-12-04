@@ -252,17 +252,25 @@ public class BillingSalesServiceImpl implements BillingSalesService {
         String type = v.getReceiptSeries().getType() == null ? "" : v.getReceiptSeries().getType().toUpperCase();
         String document = buyer == null ? null : buyer.getDocumentNumber();
         String name = buyer == null || buyer.getCustomerName() == null ? "" : buyer.getCustomerName().trim();
-        if (buyer != null && "DNI".equalsIgnoreCase(buyer.getDocumentType())) {
-            guard.check(com.cevicheria.platform.util.PeruDocuments.isValidDni(document), "El DNI debe tener 8 dígitos");
+        String docType = buyer == null ? null : buyer.getDocumentType();
+        boolean hasNumber = document != null && !document.isBlank();
+        boolean hasType = docType != null && !docType.isBlank();
+        // Tipo y número van juntos y deben corresponder (SUNAT: tipo y número de documento del adquirente).
+        if (hasNumber || hasType) {
+            guard.check(hasNumber && hasType, "Indica el tipo y el número de documento del cliente");
+            guard.check(com.cevicheria.platform.util.PeruDocuments.normalizeType(docType) != null,
+                    "Tipo de documento no válido: usa DNI, RUC, carné de extranjería o pasaporte");
+            guard.check(com.cevicheria.platform.util.PeruDocuments.matchesType(docType, document),
+                    "El número no corresponde al tipo de documento (DNI 8 dígitos, RUC válido, CE o pasaporte 6 a 12 caracteres)");
         }
         if ("FACTURA".equals(type)) {
-            guard.check(com.cevicheria.platform.util.PeruDocuments.isValidRuc(document),
+            guard.check("RUC".equals(com.cevicheria.platform.util.PeruDocuments.normalizeType(docType))
+                            && com.cevicheria.platform.util.PeruDocuments.isValidRuc(document),
                     "La factura necesita un RUC válido del cliente");
             guard.check(!name.isEmpty(), "La factura necesita la razón social del cliente");
         } else if ("BOLETA".equals(type)
                 && v.getTotal().compareTo(com.cevicheria.platform.util.PeruDocuments.BOLETA_ID_THRESHOLD) > 0) {
-            guard.check(document != null && !document.isBlank() && !name.isEmpty()
-                            && !name.toUpperCase().matches("CLIENTES? VARIOS"),
+            guard.check(hasNumber && !name.isEmpty() && !name.toUpperCase().matches("CLIENTES? VARIOS"),
                     "La boleta supera S/ 700: SUNAT exige nombre y documento del cliente");
         }
     }

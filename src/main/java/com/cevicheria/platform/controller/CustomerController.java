@@ -25,8 +25,8 @@ public class CustomerController {
     private final CustomerService customerService;
 
     @GetMapping
-    public List<Customer> getAllCustomers() {
-        return customerService.getAllCustomers();
+    public List<Customer> getAllCustomers(@RequestParam Long businessId) {
+        return own(customerService.getAllCustomers(), businessId);
     }
 
     @GetMapping("/{id}")
@@ -35,27 +35,28 @@ public class CustomerController {
     }
 
     @GetMapping("/filter/document")
-    public List<Customer> getCustomersByDocumentNumber(@RequestParam String documentNumber) {
-        return customerService.getCustomersByDocumentNumber(documentNumber);
+    public List<Customer> getCustomersByDocumentNumber(@RequestParam Long businessId, @RequestParam String documentNumber) {
+        return own(customerService.getCustomersByDocumentNumber(documentNumber), businessId);
     }
 
     @GetMapping("/filter/phone")
-    public List<Customer> getCustomersByPhone(@RequestParam String phone) {
-        return customerService.getCustomersByPhone(phone);
+    public List<Customer> getCustomersByPhone(@RequestParam Long businessId, @RequestParam String phone) {
+        return own(customerService.getCustomersByPhone(phone), businessId);
     }
 
     @GetMapping("/filter/email")
-    public List<Customer> getCustomersByEmail(@RequestParam String email) {
-        return customerService.getCustomersByEmail(email);
+    public List<Customer> getCustomersByEmail(@RequestParam Long businessId, @RequestParam String email) {
+        return own(customerService.getCustomersByEmail(email), businessId);
     }
 
     @GetMapping("/filter/preferences")
-    public List<Customer> getCustomersByPreferences(@RequestParam String preferences) {
-        return customerService.getCustomersByPreferences(preferences);
+    public List<Customer> getCustomersByPreferences(@RequestParam Long businessId, @RequestParam String preferences) {
+        return own(customerService.getCustomersByPreferences(preferences), businessId);
     }
 
 	@GetMapping("/search")
     public List<Customer> searchCustomers(
+            @RequestParam Long businessId,
             @RequestParam(required = false) String name,
             @RequestParam(required = false) String documentType,
             @RequestParam(required = false) String documentNumber,
@@ -63,14 +64,14 @@ public class CustomerController {
             @RequestParam(required = false) String email,
             @RequestParam(required = false) Boolean active) {
 
-        return customerService.searchCustomers(
+        return own(customerService.searchCustomers(
                 name,
                 documentType,
                 documentNumber,
                 phone,
                 email,
                 active
-        );
+        ), businessId);
     }
 
     @PostMapping
@@ -86,5 +87,12 @@ public class CustomerController {
     @DeleteMapping("/{id}")
     public void deleteCustomerById(@PathVariable Long id) {
         customerService.deleteCustomerById(id);
+    }
+
+    /** Solo los clientes del negocio autorizado (el guardián ya verificó que el usuario pertenece a él). */
+    private static List<Customer> own(List<Customer> list, Long businessId) {
+        return list.stream()
+                .filter(c -> c.getBusiness() != null && businessId.equals(c.getBusiness().getId()))
+                .toList();
     }
 }

@@ -55,7 +55,7 @@ public class InventoryOperationServiceImpl implements InventoryOperationService 
 
     @Override
     public InventoryOperation save(InventoryOperation operation) {
-        return operationRepository.save(operation);
+        return operationRepository.save(com.cevicheria.platform.util.EntityValidation.forCreate(operation));
     }
 
     @Override
@@ -274,6 +274,7 @@ public class InventoryOperationServiceImpl implements InventoryOperationService 
     @Transactional
     public void returnOrderItems(CustomerOrder order, java.util.Collection<Long> orderItemIds, String reason) {
         if (orderItemIds == null || orderItemIds.isEmpty()) return;
+        em.lock(order.getBranch(), LockModeType.PESSIMISTIC_WRITE);
         List<InventoryMovement> taken = em.createQuery(
                         "select m from InventoryMovement m where m.operation.order.id = :o and m.operation.type = :venta "
                                 + "and m.type = :salida and m.orderConsumption.orderItem.id in :items order by m.id", InventoryMovement.class)

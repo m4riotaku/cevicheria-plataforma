@@ -30,12 +30,17 @@ public class BillingCollectionService {
 
     private final BillingPaymentsService payments;
     private final BillingCashService cash;
+    private final jakarta.persistence.EntityManager em;
 
     @Transactional
     public CollectionView collect(CollectionRequest r) {
         if (r == null || r.orderBillId() == null) throw new BadRequestException("Indica la cuenta que se cobra");
         if (r.operationKey() == null || r.operationKey().isBlank()) throw new BadRequestException("Falta la clave de la operación");
         String key = r.operationKey().trim();
+        // Idempotente: si este mismo cobro ya se registró (se perdió la respuesta y el cajero reintenta),
+        // se devuelve el resultado original en vez de cobrar otra vez.
+        CollectionView previous = existing(r, key);
+        if (previous != null) return previous;
         BigDecimal tip = r.tip() == null ? BigDecimal.ZERO : r.tip();
         PaymentView payment = payments.createPayment(new PaymentRequest(r.businessId(), r.branchId(), key,
                 PaymentDirection.INGRESO, PaymentConcept.VENTA, r.paymentMethod(), r.financialAccountId(), r.cashShiftId(),
@@ -47,5 +52,24 @@ public class BillingCollectionService {
         ApplicationView application = payments.createApplication(new ApplicationRequest(r.businessId(), r.branchId(),
                 payment.id(), r.orderBillId(), null, null, r.amount(), key + "-app"));
         return new CollectionView(payments.payment(r.businessId(), r.branchId(), payment.id()), movement, application);
+    }
+
+    private CollectionView existing(CollectionRequest r, String key) {
+        Long paymentId = em.createQuery("select p.id from Payment p where p.business.id = :b and p.operationKey = :k", Long.class)
+                .setParameter("b", r.businessId()).setParameter("k", key).getResultStream().findFirst().orElse(null);
+        if (paymentId == null) return null;
+        Long applicationId = em.createQuery("select a.id from PaymentApplication a where a.payment.id = :p and a.applicationKey = :k", Long.class)
+                .setParameter("p", paymentId).setParameter("k", key + "-app").getResultStream().findFirst().orElse(null);
+        Long billId = applicationId == null ? null : em.createQuery(
+                        "select a.orderBill.id from PaymentApplication a where a.id = :id", Long.class)
+                .setParameter("id", applicationId).getSingleResult();
+        if (applicationId == null || !r.orderBillId().equals(billId))
+            throw new com.cevicheria.platform.handlerException.ResourceConflictException(
+                    "Esa clave de operación ya se usó en otro cobro; actualiza la pantalla");
+        Long movementId = em.createQuery("select m.id from CashMovement m where m.payment.id = :p", Long.class)
+                .setParameter("p", paymentId).getResultStream().findFirst().orElse(null);
+        return new CollectionView(payments.payment(r.businessId(), r.branchId(), paymentId),
+                movementId == null ? null : cash.movement(r.businessId(), r.branchId(), movementId),
+                payments.application(r.businessId(), r.branchId(), applicationId));
     }
 }

@@ -42,7 +42,7 @@ public class PromotionTimeWindowServiceImpl implements PromotionTimeWindowServic
 
     @Override
     public PromotionTimeWindow save(PromotionTimeWindow promotionTimeWindow) {
-        return promotionTimeWindowRepository.save(promotionTimeWindow);
+        return promotionTimeWindowRepository.save(com.cevicheria.platform.util.EntityValidation.forCreate(promotionTimeWindow));
     }
 
     @Override

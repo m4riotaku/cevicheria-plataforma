@@ -110,6 +110,38 @@ public class UsersAccessService
         return false;
     }
 
+    /** Tiene alguno de los permisos en ese local concreto (rol de negocio o rol asignado en el local). */
+    public boolean hasAnyBranchPermission(Long businessId, Long branchId, String... permissions)
+    {
+        if (businessId == null || branchId == null) return false;
+        if (!branches.existsByIdAndBusinessId(branchId, businessId)) return false;
+        if (isBusinessOwner(businessId)) return true;
+        if (!branches.existsByIdAndBusinessIdAndActiveTrue(branchId, businessId)) return false;
+        Optional<UserBusiness> member = membership(businessId).filter(UserBusiness::isActive);
+        if (member.isEmpty()) return false;
+        Long id = member.get().getId();
+        for (String permission : permissions)
+        {
+            if (businessRoles.hasActivePermission(businessId, id, permission)) return true;
+            if (userRoles.hasActivePermission(businessId, branchId, id, permission)) return true;
+        }
+        return false;
+    }
+
+    /** Pertenece a ese local (rol de negocio con permisos o rol activo en el local). */
+    public boolean isBranchMember(Long businessId, Long branchId)
+    {
+        if (businessId == null || branchId == null) return false;
+        if (!branches.existsByIdAndBusinessId(branchId, businessId)) return false;
+        if (isBusinessOwner(businessId)) return true;
+        if (!branches.existsByIdAndBusinessIdAndActiveTrue(branchId, businessId)) return false;
+        Optional<UserBusiness> member = membership(businessId).filter(UserBusiness::isActive);
+        if (member.isEmpty()) return false;
+        Long id = member.get().getId();
+        return businessRoles.hasAnyActivePermission(businessId, id)
+                || userRoles.existsByBusinessIdAndBranchIdAndUserBusinessIdAndActiveTrue(businessId, branchId, id);
+    }
+
     public void requireBusinessPermission(Long businessId, String permission)
     {
         if (isBusinessOwner(businessId)) return;

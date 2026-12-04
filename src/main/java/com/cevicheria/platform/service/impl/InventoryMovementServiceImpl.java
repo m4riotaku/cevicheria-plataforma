@@ -40,7 +40,7 @@ public class InventoryMovementServiceImpl implements InventoryMovementService {
 
     @Override
     public InventoryMovement save(InventoryMovement movement) {
-        return movementRepository.save(movement);
+        return movementRepository.save(com.cevicheria.platform.util.EntityValidation.forCreate(movement));
     }
 
     @Override

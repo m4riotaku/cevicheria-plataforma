@@ -47,7 +47,7 @@ public class PromotionProductServiceImpl implements PromotionProductService {
 
     @Override
     public PromotionProduct save(PromotionProduct promotionProduct) {
-        return promotionProductRepository.save(promotionProduct);
+        return promotionProductRepository.save(com.cevicheria.platform.util.EntityValidation.forCreate(promotionProduct));
     }
 
     @Override

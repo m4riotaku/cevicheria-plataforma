@@ -12,13 +12,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.HandlerMapping;
+import org.springframework.web.util.UrlPathHelper;
 
 import java.lang.reflect.Method;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -73,6 +73,7 @@ public class TenantGuardInterceptor implements HandlerInterceptor
             rule("^/inventory-operations(/.*)?$", InventoryOperation.class, STOCK, STOCK, false),
             rule("^/inventory-operation-details(/.*)?$", null, STOCK, STOCK, false),
             rule("^/inventory-waste(/.*)?$", null, STOCK, STOCK, false),
+            rule("^/inventory-receipts(/.*)?$", null, SUPPLY, SUPPLY, false),
             rule("^/batch-controls(/.*)?$", BatchControl.class, STOCK, STOCK, false),
             rule("^/order-consumptions(/.*)?$", OrderConsumption.class, STOCK, STOCK, false),
             rule("^/supplier-brands(/.*)?$", SupplierBrand.class, SUPPLY, SUPPLY, false),
@@ -93,6 +94,24 @@ public class TenantGuardInterceptor implements HandlerInterceptor
     );
 
     /** Variables de ruta que señalan un registro de un negocio. */
+    // Referencias en el cuerpo con forma {"x": {"id": n}}: su dueño también tiene que ser el negocio autorizado.
+    private static final Map<String, Class<?>> BODY_ENTITIES = Map.ofEntries(
+            Map.entry("category", Category.class),
+            Map.entry("product", Product.class),
+            Map.entry("comboProduct", Product.class),
+            Map.entry("optionProduct", Product.class),
+            Map.entry("ingredient", Ingredient.class),
+            Map.entry("directIngredient", Ingredient.class),
+            Map.entry("modifier", Modifier.class),
+            Map.entry("recipe", Recipe.class),
+            Map.entry("promotion", Promotion.class),
+            Map.entry("supplier", Supplier.class),
+            Map.entry("warehouse", Warehouse.class),
+            Map.entry("preparationArea", PreparationArea.class),
+            Map.entry("batch", InventoryBatch.class),
+            Map.entry("customer", Customer.class)
+    );
+
     private static final Map<String, Class<?>> PATH_ENTITIES = Map.ofEntries(
             Map.entry("branchId", Branch.class),
             Map.entry("batchId", InventoryBatch.class),
@@ -111,10 +130,6 @@ public class TenantGuardInterceptor implements HandlerInterceptor
             Map.entry("warehouseId", Warehouse.class)
     );
 
-    private static final Pattern BODY_BUSINESS_ID = Pattern.compile("\"businessId\"\\s*:\\s*\"?(\\d+)");
-    private static final Pattern BODY_BUSINESS_REF = Pattern.compile("\"business\"\\s*:\\s*\\{\\s*\"id\"\\s*:\\s*\"?(\\d+)");
-    private static final Pattern BODY_BRANCH_ID = Pattern.compile("\"branchId\"\\s*:\\s*\"?(\\d+)");
-    private static final Pattern BODY_BRANCH_REF = Pattern.compile("\"branch\"\\s*:\\s*\\{\\s*\"id\"\\s*:\\s*\"?(\\d+)");
 
     // Kardex: saldos, lotes, movimientos, operaciones y consumos son el resultado de compras,
     // ventas, anulaciones y mermas. Escribirlos directo descuadraría el inventario sin dejar rastro.
@@ -154,7 +169,10 @@ public class TenantGuardInterceptor implements HandlerInterceptor
     {
         String method = request.getMethod();
         if ("OPTIONS".equals(method)) return true;
-        String path = request.getRequestURI().substring(request.getContextPath().length());
+        // Ruta decodificada, tal como la resuelve Spring MVC: "/%63ustomers" es "/customers".
+        String path = UrlPathHelper.defaultInstance.getPathWithinApplication(request);
+        if (path.contains("%") || path.contains(";"))
+            throw new BadRequestException("Ruta no válida");
         Rule rule = RULES.stream().filter(r -> r.path().matcher(path).matches()).findFirst().orElse(null);
         if (rule == null) return true;
 
@@ -164,11 +182,11 @@ public class TenantGuardInterceptor implements HandlerInterceptor
             throw new ForbiddenOperationException("El inventario solo cambia con compras, ventas, anulaciones o mermas registradas; "
                     + "no se editan saldos, movimientos ni lotes directamente");
         boolean superAdmin = access.isSuperAdmin();
-        Set<Long> businesses = new LinkedHashSet<>();
+        Scope scope = new Scope();
 
-        addNumber(businesses, request.getParameter("businessId"));
+        scope.business(parse(request.getParameter("businessId")));
         String branchParam = request.getParameter("branchId");
-        if (branchParam != null) addOwner(businesses, Branch.class, branchParam);
+        if (branchParam != null) scope.owner(Branch.class, parse(branchParam));
 
         @SuppressWarnings("unchecked")
         Map<String, String> vars = (Map<String, String>) request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
@@ -177,30 +195,35 @@ public class TenantGuardInterceptor implements HandlerInterceptor
             for (Map.Entry<String, String> var : vars.entrySet())
             {
                 String name = var.getKey();
-                String value = var.getValue();
-                if ("businessId".equals(name)) addNumber(businesses, value);
-                else if ("id".equals(name) && rule.entity() != null) addOwner(businesses, rule.entity(), value);
+                Long value = parse(var.getValue());
+                if ("businessId".equals(name)) scope.business(value);
+                else if ("id".equals(name) && rule.entity() != null) scope.owner(rule.entity(), value);
                 else if ("targetId".equals(name))
-                    addOwner(businesses, path.contains("/brands/") ? SupplierBrand.class : SupplierCategory.class, value);
-                else if (PATH_ENTITIES.containsKey(name)) addOwner(businesses, PATH_ENTITIES.get(name), value);
+                    scope.owner(path.contains("/brands/") ? SupplierBrand.class : SupplierCategory.class, value);
+                else if (PATH_ENTITIES.containsKey(name)) scope.owner(PATH_ENTITIES.get(name), value);
             }
         }
 
         Object body = request.getAttribute(CachedBodyFilter.BODY_ATTRIBUTE);
-        // Crear nunca lleva id: con él, save() sobrescribiría un registro existente (incluso de otro negocio).
-        if ("POST".equals(method) && body instanceof String raw && hasTopLevelKey(raw, "id"))
-            throw new BadRequestException("Para crear un registro no se envía id");
         if (body instanceof String json && !json.isBlank())
         {
-            addAll(businesses, BODY_BUSINESS_ID.matcher(json));
-            addAll(businesses, BODY_BUSINESS_REF.matcher(json));
-            Matcher branches = BODY_BRANCH_ID.matcher(json);
-            while (branches.find()) addOwner(businesses, Branch.class, branches.group(1));
-            Matcher branchRefs = BODY_BRANCH_REF.matcher(json);
-            while (branchRefs.find()) addOwner(businesses, Branch.class, branchRefs.group(1));
+            Object tree;
+            try
+            {
+                tree = JsonTree.parse(json);
+            }
+            catch (JsonTree.Invalid ex)
+            {
+                throw new BadRequestException("El cuerpo de la solicitud no es un JSON válido");
+            }
+            // Crear nunca lleva id escalar: save() lo trataría como actualización de un registro existente.
+            if ("POST".equals(method) && tree instanceof Map<?, ?> root && root.containsKey("id")
+                    && !(root.get("id") instanceof Map))
+                throw new BadRequestException("Para crear un registro no se envía id");
+            collect(tree, scope);
         }
 
-        if (businesses.size() > 1)
+        if (scope.businesses.size() > 1)
             throw new ForbiddenOperationException("La operación mezcla datos de negocios distintos");
 
         // Crear o eliminar un negocio es una operación de la plataforma.
@@ -213,53 +236,125 @@ public class TenantGuardInterceptor implements HandlerInterceptor
         // El listado de negocios lo filtra el controlador según las membresías del usuario.
         if (!write && path.matches("^/businesses(/active)?/?$")) return true;
 
-        if (businesses.isEmpty())
+        if (scope.businesses.isEmpty())
         {
             if (rule.platform() && superAdmin) return true;
             throw new BadRequestException("Indica el negocio de la operación");
         }
 
-        Long businessId = businesses.iterator().next();
+        Long businessId = scope.businesses.iterator().next();
         if (rule.platform() && superAdmin) return true;
         String[] required = write ? rule.write() : rule.read();
-        boolean allowed = required == null ? access.isMember(businessId) : access.hasAnyPermission(businessId, required);
+        boolean allowed;
+        if (scope.branches.isEmpty())
+        {
+            allowed = required == null ? access.isMember(businessId) : access.hasAnyPermission(businessId, required);
+        }
+        else
+        {
+            // La operación es de un local concreto: el permiso tiene que ser de ese local.
+            allowed = true;
+            for (Long branchId : scope.branches)
+            {
+                boolean ok = required == null ? access.isBranchMember(businessId, branchId)
+                        : access.hasAnyBranchPermission(businessId, branchId, required);
+                if (!ok) { allowed = false; break; }
+            }
+        }
         if (!allowed) throw new ForbiddenOperationException("No tienes permisos para esta operación");
         return true;
+    }
+
+    /** Negocios y locales que toca la solicitud. */
+    private final class Scope
+    {
+        final Set<Long> businesses = new LinkedHashSet<>();
+        final Set<Long> branches = new LinkedHashSet<>();
+
+        void business(Long id)
+        {
+            if (id != null) businesses.add(id);
+        }
+
+        /** Agrega el negocio (y el local, si lo tiene) dueño del registro. Si no existe, el controlador dará 404. */
+        void owner(Class<?> entity, Long id)
+        {
+            if (id == null || entity == null) return;
+            Object found = em.find(entity, id);
+            if (found == null) return;
+            if (found instanceof Business business)
+            {
+                businesses.add(business.getId());
+                return;
+            }
+            if (found instanceof Branch branch)
+            {
+                branches.add(branch.getId());
+                if (branch.getBusiness() != null) businesses.add(branch.getBusiness().getId());
+                return;
+            }
+            Object owner = call(found, "getBusiness");
+            if (owner instanceof Business ownerBusiness) businesses.add(ownerBusiness.getId());
+            Object branchOwner = call(found, "getBranch");
+            if (branchOwner instanceof Branch b && b.getId() != null)
+            {
+                branches.add(b.getId());
+                if (b.getBusiness() != null) businesses.add(b.getBusiness().getId());
+            }
+        }
+    }
+
+    private static Object call(Object target, String getter)
+    {
+        try
+        {
+            Method m = target.getClass().getMethod(getter);
+            return m.invoke(target);
+        }
+        catch (ReflectiveOperationException ex)
+        {
+            return null;
+        }
+    }
+
+    /** Recorre todo el cuerpo: negocio, local y cualquier referencia a registros con dueño, a cualquier profundidad. */
+    private void collect(Object node, Scope scope)
+    {
+        if (node instanceof Map<?, ?> map)
+        {
+            for (Map.Entry<?, ?> e : map.entrySet())
+            {
+                String key = String.valueOf(e.getKey());
+                Object v = e.getValue();
+                if ("businessId".equals(key)) scope.business(number(v));
+                else if ("business".equals(key) && v instanceof Map<?, ?> ref) scope.business(number(ref.get("id")));
+                else if ("branchId".equals(key)) scope.owner(Branch.class, number(v));
+                else if ("branch".equals(key) && v instanceof Map<?, ?> ref) scope.owner(Branch.class, number(ref.get("id")));
+                else if (BODY_ENTITIES.containsKey(key) && v instanceof Map<?, ?> ref) scope.owner(BODY_ENTITIES.get(key), number(ref.get("id")));
+                else if (PATH_ENTITIES.containsKey(key) && !(v instanceof Map) && !(v instanceof List)) scope.owner(PATH_ENTITIES.get(key), number(v));
+                collect(v, scope);
+            }
+        }
+        else if (node instanceof List<?> list)
+        {
+            for (Object item : list) collect(item, scope);
+        }
+    }
+
+    private static Long number(Object v)
+    {
+        if (v instanceof java.math.BigDecimal n)
+        {
+            try { return n.longValueExact(); } catch (ArithmeticException ex) { return null; }
+        }
+        if (v instanceof String text) return parse(text);
+        return null;
     }
 
     private static void addNumber(Set<Long> target, String value)
     {
         Long id = parse(value);
         if (id != null) target.add(id);
-    }
-
-    private static void addAll(Set<Long> target, Matcher matcher)
-    {
-        while (matcher.find()) addNumber(target, matcher.group(1));
-    }
-
-    /** Agrega el negocio dueño del registro. Si el registro no existe, el controlador responderá 404. */
-    private void addOwner(Set<Long> target, Class<?> entity, String value)
-    {
-        Long id = parse(value);
-        if (id == null) return;
-        Object found = em.find(entity, id);
-        if (found == null) return;
-        if (found instanceof Business business)
-        {
-            target.add(business.getId());
-            return;
-        }
-        try
-        {
-            Method getter = entity.getMethod("getBusiness");
-            Object owner = getter.invoke(found);
-            if (owner instanceof Business ownerBusiness) target.add(ownerBusiness.getId());
-        }
-        catch (ReflectiveOperationException ignored)
-        {
-            // Entidad sin negocio propio: no aporta información de alcance.
-        }
     }
 
     private static Long parse(String value)
@@ -273,39 +368,5 @@ public class TenantGuardInterceptor implements HandlerInterceptor
         {
             return null;
         }
-    }
-
-    /** Busca una clave en el primer nivel de un objeto JSON (ignora objetos anidados y textos). */
-    static boolean hasTopLevelKey(String json, String key)
-    {
-        int depth = 0;
-        boolean inString = false, escaped = false;
-        StringBuilder token = null;
-        for (int i = 0; i < json.length(); i++)
-        {
-            char c = json.charAt(i);
-            if (inString)
-            {
-                if (escaped) escaped = false;
-                else if (c == '\\') escaped = true;
-                else if (c == '"')
-                {
-                    inString = false;
-                    if (depth == 1 && token != null)
-                    {
-                        int j = i + 1;
-                        while (j < json.length() && Character.isWhitespace(json.charAt(j))) j++;
-                        if (j < json.length() && json.charAt(j) == ':' && key.equals(token.toString())) return true;
-                    }
-                    token = null;
-                }
-                else if (token != null) token.append(c);
-                continue;
-            }
-            if (c == '"') { inString = true; token = new StringBuilder(); }
-            else if (c == '{' || c == '[') depth++;
-            else if (c == '}' || c == ']') depth--;
-        }
-        return false;
     }
 }
