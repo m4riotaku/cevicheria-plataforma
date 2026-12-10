@@ -111,6 +111,7 @@ public class DeliveryServiceImpl implements DeliveryService {
         entityManager.lock(current.getOrder(), LockModeType.PESSIMISTIC_WRITE);
         entityManager.lock(current, LockModeType.PESSIMISTIC_WRITE);
         if (current.getStatus() == DeliveryStatus.ENTREGADO) throw new ResourceConflictException("El envío ya fue entregado");
+        if (current.getOrder().getStatus() == OrderStatus.ANULADO) throw new ResourceConflictException("El pedido de este envío fue anulado");
         if (request.deliveryFeeSnapshot() != null && request.deliveryFeeSnapshot().compareTo(current.getDeliveryFeeSnapshot()) != 0)
             ensureNotBilled(current.getOrder());
         validateTransition(current, request.status());

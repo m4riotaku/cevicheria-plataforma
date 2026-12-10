@@ -170,13 +170,15 @@ public class BillingSalesServiceImpl implements BillingSalesService {
         guard.write(b, br, "FACTURAR");
         return receiptView(localReceipt(b, br, id));
     }
-    @Override @Transactional
+    // READ_COMMITTED: tras esperar el bloqueo de la cuenta se ve el comprobante que otro cajero acaba de crear.
+    @Override @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public ReceiptView createReceipt(ReceiptRequest r) {
         guard.required(r, "request");
         guard.write(r.businessId(), r.branchId(), "FACTURAR");
         guard.required(r.receiptSeriesId(), "receiptSeriesId");
         guard.required(r.orderBillId(), "orderBillId");
         OrderBill sourceBill = localBill(r.businessId(), r.branchId(), r.orderBillId());
+        em.refresh(sourceBill, LockModeType.PESSIMISTIC_WRITE);
         guard.check(sourceBill.getStatus() == OrderBillStates.PAGADA,
                 "La cuenta debe estar pagada antes de crear el comprobante local");
         long existingReceipts = guard.count(

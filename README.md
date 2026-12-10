@@ -22,6 +22,7 @@ Servicio REST desarrollado en Java 21 con Spring Boot y persistencia en MySQL. L
 | `DB_URL` | URL JDBC de la base de datos. |
 | `DB_USERNAME` y `DB_PASSWORD` | Credenciales de acceso a MySQL. |
 | `JWT_SECRET` | Secreto utilizado para la firma de tokens. |
+| `JWT_ACCESS_MINUTES` | Duración de la sesión del personal en minutos (480 por defecto). El superadministrador usa 30. |
 
 El puerto configurado es `2250`. Hibernate utiliza `ddl-auto: none`, por lo que el esquema de base de datos debe estar aprovisionado antes de iniciar el servicio. Los secretos se suministran mediante el entorno.
 
