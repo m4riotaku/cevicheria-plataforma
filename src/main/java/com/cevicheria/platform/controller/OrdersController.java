@@ -4,6 +4,7 @@ import com.cevicheria.platform.dto.*;
 import com.cevicheria.platform.service.OrdersService;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -26,7 +27,14 @@ public class OrdersController {
 
     @PostMapping
     public ResponseEntity<OrdersView> create(@RequestBody OrdersCreateRequest r) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(service.createOrder(r));
+        // Dos mozos en el mismo instante chocan en el número; al repetir se asigna el siguiente libre.
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return ResponseEntity.status(HttpStatus.CREATED).body(service.createOrder(r));
+            } catch (DataIntegrityViolationException ex) {
+                if (attempt == 3) throw ex;
+            }
+        }
     }
 
     @PutMapping("/{id}")

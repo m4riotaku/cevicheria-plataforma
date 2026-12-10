@@ -32,7 +32,8 @@ public class BillingCollectionService {
     private final BillingCashService cash;
     private final jakarta.persistence.EntityManager em;
 
-    @Transactional
+    // READ_COMMITTED: si otro cajero cobra o anula la misma cuenta a la vez, aquí se ve lo que ya guardó.
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public CollectionView collect(CollectionRequest r) {
         if (r == null || r.orderBillId() == null) throw new BadRequestException("Indica la cuenta que se cobra");
         if (r.operationKey() == null || r.operationKey().isBlank()) throw new BadRequestException("Falta la clave de la operación");

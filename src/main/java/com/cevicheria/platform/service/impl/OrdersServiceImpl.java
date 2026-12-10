@@ -57,11 +57,13 @@ public class OrdersServiceImpl implements OrdersService {
         Branch branch = guard.branch(r.businessId(), r.branchId());
         guard.check(r.number() != null && !r.number().isBlank(), "El número del pedido es obligatorio");
         guard.check(r.salesChannel() != null, "El canal de venta es obligatorio");
-        guard.conflict(orders.existsByBusinessIdAndBranchIdAndNumber(r.businessId(), r.branchId(), r.number().trim()),
-                "Ya existe un pedido con este número en la sucursal");
         String key = r.requestKey() == null || r.requestKey().isBlank()
                 ? UUID.randomUUID().toString() : r.requestKey().trim();
         guard.conflict(orders.existsByBusinessIdAndRequestKey(r.businessId(), key), "La clave de solicitud ya fue utilizada");
+        // El número lo propone la pantalla: si otro mozo ya lo tomó, se asigna el siguiente libre.
+        String number = r.number().trim();
+        if (orders.existsByBusinessIdAndBranchIdAndNumber(r.businessId(), r.branchId(), number))
+            number = nextNumber(r.businessId(), r.branchId());
         guard.check(r.guestCount() == null || r.guestCount() > 0, "La cantidad de comensales debe ser positiva");
         guard.check(r.salesChannel() != SalesChannel.DELIVERY
                         || (r.deliveryAddress() != null && !r.deliveryAddress().isBlank()
@@ -69,7 +71,7 @@ public class OrdersServiceImpl implements OrdersService {
                 "Delivery requiere dirección y teléfono");
         guard.check(r.salesChannel() == SalesChannel.MESA || r.tableId() == null,
                 "Solo pedidos de mesa pueden seleccionar una mesa");
-        CustomerOrder order = new CustomerOrder(business, branch, r.number(), key, r.salesChannel(), java.time.LocalDateTime.now());
+        CustomerOrder order = new CustomerOrder(business, branch, number, key, r.salesChannel(), java.time.LocalDateTime.now());
         order.changeStatus(OrderStatus.ABIERTO);
         applyOrderDetails(order, r.customerId(), r.guestCount(), r.contactName(), r.contactPhone(), r.deliveryAddress(), r.notes());
         if (r.waiterId() != null) order.changeWaiter(guard.employee(r.businessId(), r.branchId(), r.waiterId()));
@@ -156,7 +158,7 @@ public class OrdersServiceImpl implements OrdersService {
         return view(order);
     }
 
-    @Override @Transactional
+    @Override @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public void cancel(Long b, Long br, Long id, OrdersCancelRequest r) {
         guard.write(b, br, "PEDIDOS");
         CustomerOrder order = localOrder(b, br, id);
@@ -172,7 +174,7 @@ public class OrdersServiceImpl implements OrdersService {
             guard.write(b, br, "CONFIGURAR");
             guard.check(reason != null, "Indica el motivo de la anulación");
         }
-        assertNotBilled(order);
+        cancelUnpaidBill(order);
         List<OrderItem> lines = items.findByBusinessIdAndBranchIdAndOrderIdOrderByIdAsc(b, br, id);
         // Lo que la cocina no empezó vuelve al inventario; lo ya preparado queda como merma.
         List<Long> notStarted = lines.stream().filter(l -> l.getStatus() == OrderItemStatus.CONFIRMADO).map(OrderItem::getId).toList();
@@ -363,6 +365,26 @@ public class OrdersServiceImpl implements OrdersService {
         guard.conflict(count > 0, "No se puede modificar un pedido con una cuenta vigente");
     }
 
+    /** Abrir «Cobrar» ya genera la cuenta: si el cliente se fue sin pagar, se anula junto con el pedido. */
+    private void cancelUnpaidBill(CustomerOrder order) {
+        List<OrderBill> bills = em.createQuery("select b from OrderBill b where b.order.id = :id and b.status <> :status", OrderBill.class)
+                .setParameter("id", order.getId()).setParameter("status", OrderBillStates.ANULADA)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
+        for (OrderBill bill : bills) {
+            Long applied = em.createQuery("select count(a) from PaymentApplication a where a.orderBill.id = :id and a.status = :status", Long.class)
+                    .setParameter("id", bill.getId()).setParameter("status", PaymentApplicationStates.APLICADA).getSingleResult();
+            guard.conflict(bill.getStatus() != OrderBillStates.ABIERTA || applied > 0,
+                    "El pedido ya tiene cobros registrados; no se puede anular");
+            bill.changeStatus(OrderBillStates.ANULADA);
+        }
+    }
+
+    private String nextNumber(Long b, Long br) {
+        int last = orders.findNumbers(b, br).stream().filter(n -> n.matches("[0-9]{1,9}"))
+                .mapToInt(Integer::parseInt).max().orElse(0);
+        return String.format("%04d", last + 1);
+    }
+
     private void recalculateLine(OrderItem line) {
         BigDecimal subtotal = guard.amount(line.getQuantity(), line.getUnitPrice());
         for (OrderItemModifier modifier : modifiers.findByOrderItemIdOrderByIdAsc(line.getId())) {
@@ -407,14 +429,14 @@ public class OrdersServiceImpl implements OrdersService {
                 o.getSalesChannel(), o.getStatus(), o.getCustomer() == null ? null : o.getCustomer().getId(),
                 o.getDiningTable() == null ? null : o.getDiningTable().getId(), o.getGuestCount(),
                 o.getSubtotal(), o.getDiscount(), o.getTax(), o.getDeliveryFee(), o.getTotal(), o.getNotes(),
-                o.getRecordDate(), o.getCreatedAt(), o.getDeliveryAddress(), o.getContactPhone());
+                o.getRecordDate(), o.getCreatedAt(), o.getDeliveryAddress(), o.getContactPhone(), o.getContactName());
     }
 
     private OrdersItemView itemView(OrderItem i) {
         return new OrdersItemView(i.getId(), i.getOrder().getId(), i.getProduct().getId(),
                 i.getPreparationArea() == null ? null : i.getPreparationArea().getId(),
                 i.getDescription(), i.getQuantity(), i.getUnitPrice(), i.getSubtotal(), i.getTax(),
-                i.getTotal(), i.getStatus(), i.getConfirmedAt());
+                i.getTotal(), i.getStatus(), i.getConfirmedAt(), i.getPreparationNote());
     }
 
     private OrdersModifierView modifierView(OrderItemModifier m) {

@@ -44,6 +44,8 @@ public class OrdersKitchenServiceImpl implements OrdersKitchenService {
         em.refresh(item);
         guard.check(order.getStatus() == OrderStatus.CONFIRMADO || order.getStatus() == OrderStatus.PREPARANDO
                 || order.getStatus() == OrderStatus.LISTO, "El pedido no está en preparación");
+        guard.check(request.status() != OrderItemStatus.ENTREGADO || order.getSalesChannel() != SalesChannel.DELIVERY,
+                "Los pedidos de delivery se entregan desde la pantalla Delivery");
         LocalDateTime now = LocalDateTime.now();
         switch (request.status()) {
             case PREPARANDO -> {
@@ -85,6 +87,6 @@ public class OrdersKitchenServiceImpl implements OrdersKitchenService {
         return new OrdersItemView(i.getId(), i.getOrder().getId(), i.getProduct().getId(),
                 i.getPreparationArea() == null ? null : i.getPreparationArea().getId(),
                 i.getDescription(), i.getQuantity(), i.getUnitPrice(), i.getSubtotal(), i.getTax(),
-                i.getTotal(), i.getStatus(), i.getConfirmedAt());
+                i.getTotal(), i.getStatus(), i.getConfirmedAt(), i.getPreparationNote());
     }
 }

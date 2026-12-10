@@ -178,7 +178,7 @@ public class BillingPaymentsServiceImpl implements BillingPaymentsService {
         if (r.orderBillId() != null) {
             bill = guard.local(OrderBill.class, r.orderBillId(), r.businessId(), r.branchId(),
                     OrderBill::getBusiness, OrderBill::getBranch);
-            em.lock(bill, LockModeType.PESSIMISTIC_WRITE);
+            em.refresh(bill, LockModeType.PESSIMISTIC_WRITE);
             guard.check(bill.getStatus() == OrderBillStates.ABIERTA, "La cuenta no está abierta");
             guard.check(bill.getOrder().getStatus() != OrderStatus.CERRADO, "El pedido ya está cerrado");
             guard.check(p.getConcept() == PaymentConcept.VENTA, "La cuenta requiere un pago de VENTA");
