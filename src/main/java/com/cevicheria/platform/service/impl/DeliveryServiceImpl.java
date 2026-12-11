@@ -186,6 +186,10 @@ public class DeliveryServiceImpl implements DeliveryService {
         if (!valid) throw new BadRequestException("Transición de delivery no permitida");
         if (target == DeliveryStatus.EN_RUTA && current.getOrder().getStatus() != OrderStatus.LISTO)
             throw new BadRequestException("El pedido debe estar listo antes de despacharse");
+        if (target == DeliveryStatus.EN_RUTA && entityManager.createQuery(
+                        "select count(i) from OrderItem i where i.order.id = :id and i.status = :pending", Long.class)
+                .setParameter("id", current.getOrder().getId()).setParameter("pending", OrderItemStatus.PENDIENTE).getSingleResult() > 0)
+            throw new BadRequestException("Hay platos agregados sin enviar a cocina. Envíalos o quítalos antes de despachar");
     }
 
     private Delivery find(Long businessId, Long id) {

@@ -71,7 +71,7 @@ public class BillingPaymentsServiceImpl implements BillingPaymentsService {
                 "La dirección no coincide con el concepto del pago");
         guard.write(r.businessId(), r.branchId(), r.direction() == PaymentDirection.INGRESO ? "COBRAR" : "AUTORIZAR");
         guard.money(r.amount(), "amount", true);
-        guard.money(r.tip() == null ? BigDecimal.ZERO : r.tip(), "tip", false);
+        guard.money(r.tip() == null ? BigDecimal.ZERO : r.tip(), "la propina", false);
         guard.required(r.amountReceived(), "amountReceived");
         guard.required(r.changeAmount(), "changeAmount");
         long keys = guard.count("select count(p) from Payment p where p.business.id = :b and p.operationKey = :key",

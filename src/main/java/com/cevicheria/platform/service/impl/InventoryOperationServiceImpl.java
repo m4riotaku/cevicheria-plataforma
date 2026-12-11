@@ -192,13 +192,9 @@ public class InventoryOperationServiceImpl implements InventoryOperationService 
 
     @Override
     @Transactional
-    public void consumeOrder(CustomerOrder order) {
+    public void consumeOrder(CustomerOrder order, List<OrderItem> lines, String key) {
         em.lock(order.getBranch(), LockModeType.PESSIMISTIC_WRITE);
-        String key = "VENTA:" + order.getId();
         ensureNewOperation(order.getBusiness().getId(), key);
-        List<OrderItem> lines = em.createQuery(
-                        "select i from OrderItem i where i.order.id = :id and i.status <> :s order by i.id", OrderItem.class)
-                .setParameter("id", order.getId()).setParameter("s", OrderItemStatus.ANULADO).getResultList();
         Map<OrderItem, Map<Long, BigDecimal>> plans = new LinkedHashMap<>();
         Map<Long, BigDecimal> totals = new LinkedHashMap<>();
         for (OrderItem line : lines) {

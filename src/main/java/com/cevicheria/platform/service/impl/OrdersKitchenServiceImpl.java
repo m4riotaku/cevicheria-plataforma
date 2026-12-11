@@ -68,8 +68,9 @@ public class OrdersKitchenServiceImpl implements OrdersKitchenService {
             }
             default -> throw new IllegalStateException("Estado de cocina no admitido");
         }
+        // Lo que el mozo agregó y aún no envía no retrasa ni adelanta el estado del pedido.
         List<OrderItem> all = items.findByBusinessIdAndBranchIdAndOrderIdOrderByIdAsc(b, br, order.getId()).stream()
-                .filter(i -> i.getStatus() != OrderItemStatus.ANULADO).toList();
+                .filter(i -> i.getStatus() != OrderItemStatus.ANULADO && i.getStatus() != OrderItemStatus.PENDIENTE).toList();
         if (all.stream().allMatch(i -> i.getStatus() == OrderItemStatus.ENTREGADO)) {
             order.changeStatus(OrderStatus.ENTREGADO);
             OrderCompletion.afterFulfillment(em, order);
