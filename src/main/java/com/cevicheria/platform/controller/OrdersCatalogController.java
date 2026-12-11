@@ -41,6 +41,13 @@ public class OrdersCatalogController {
         return ResponseEntity.noContent().build();
     }
 
+    @DeleteMapping("/areas/{id}/permanent")
+    public ResponseEntity<Void> deleteArea(@PathVariable Long id, @RequestParam Long businessId,
+            @RequestParam Long branchId) {
+        service.deleteArea(businessId, branchId, id);
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/areas/{id}/kds")
     public OrdersKdsView kds(@PathVariable Long id, @RequestParam Long businessId, @RequestParam Long branchId) {
         return service.kds(businessId, branchId, id);

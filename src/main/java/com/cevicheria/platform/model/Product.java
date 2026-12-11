@@ -160,6 +160,10 @@ public class Product {
         if (normalized.length() > 1000) {
             throw new InvalidEntityDataException("El URL de imagen no puede superar 1000 caracteres");
         }
+        if (!normalized.regionMatches(true, 0, "https://", 0, 8)
+                && !com.cevicheria.platform.service.PhotoStore.owns(normalized)) {
+            throw new InvalidEntityDataException("La dirección de la foto debe empezar con https://");
+        }
         this.imageUrl = normalized;
     }
 

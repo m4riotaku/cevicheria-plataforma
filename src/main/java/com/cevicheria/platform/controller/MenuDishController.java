@@ -1,14 +1,18 @@
 package com.cevicheria.platform.controller;
 
 import com.cevicheria.platform.dto.ProductCreateRequest;
+import com.cevicheria.platform.dto.ProductUpdateRequest;
 import com.cevicheria.platform.model.*;
 import com.cevicheria.platform.model.enums.*;
+import com.cevicheria.platform.service.PhotoStore;
 import com.cevicheria.platform.service.ProductService;
 import com.cevicheria.platform.service.impl.BillingSupport;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.bind.annotation.*;
 import java.math.BigDecimal;
 import java.util.*;
@@ -19,6 +23,7 @@ public class MenuDishController {
     private final EntityManager em;
     private final BillingSupport guard;
     private final ProductService products;
+    private final PhotoStore photos;
     record Part(Long ingredientId, BigDecimal quantity) {}
     record Dish(Long businessId, Long branchId, String name, String code, String imageUrl, String description,
                 Long categoryId, String categoryName, Long areaId, List<Part> parts, Map<SalesChannel, BigDecimal> prices) {}
@@ -57,6 +62,73 @@ public class MenuDishController {
         return product.getId();
     }
 
+    /** Sin {@code areaId} o sin {@code parts}, el área o la receta quedan como están. Foto o descripción vacías se borran. */
+    record DishEdit(Long businessId, Long branchId, String name, Long categoryId, String imageUrl, String description,
+                    Boolean active, Long areaId, List<Part> parts) {}
+
+    /** Guarda todos los datos del plato o ninguno. El área vale solo para este local; lo demás, para todos. */
+    @PutMapping("/menu/dishes/{productId}")
+    @Transactional
+    public void update(@PathVariable Long productId, @RequestBody DishEdit edit) {
+        var b = edit.businessId();
+        var br = edit.branchId();
+        guard.write(b, br, "CONFIGURAR");
+        var product = dish(productId, b);
+        var before = product.getImageUrl();
+        if (edit.categoryId() != null && (product.getCategory() == null || !edit.categoryId().equals(product.getCategory().getId()))) {
+            var category = guard.require(Category.class, edit.categoryId());
+            guard.check(category.isActive() && category.getType() == CategoryType.PRODUCTO, "Elige una categoría de producto activa");
+        }
+        if (edit.areaId() != null) {
+            var area = guard.local(PreparationArea.class, edit.areaId(), b, br, PreparationArea::getBusiness, PreparationArea::getBranch);
+            for (var entry : guard.byBranch(BranchProduct.class, b, br)) {
+                if (!entry.getProduct().getId().equals(productId)
+                        || entry.getPreparationArea() != null && area.getId().equals(entry.getPreparationArea().getId())) continue;
+                guard.check(area.isActive(), "El área debe estar activa");
+                entry.changePreparationArea(area);
+            }
+        }
+        if (edit.parts() != null) replaceRecipe(product, edit.parts());
+        products.update(productId, new ProductUpdateRequest(edit.name(), null, edit.categoryId(), null, null,
+                edit.imageUrl(), null, edit.description(), edit.active()));
+        em.flush();
+        if (!Objects.equals(before, product.getImageUrl())) dropPhoto(before);
+    }
+
+    /** Solo se elimina un plato que nunca se pidió; con ventas se desactiva, para no dañar pedidos ni reportes. */
+    @DeleteMapping("/menu/dishes/{productId}")
+    @Transactional
+    public void delete(@PathVariable Long productId, @RequestParam Long businessId, @RequestParam Long branchId) {
+        guard.write(businessId, branchId, "CONFIGURAR");
+        var product = dish(productId, businessId);
+        em.lock(product, LockModeType.PESSIMISTIC_WRITE);
+        long ordered = em.createQuery("select count(i) from OrderItem i where i.product.id = :id", Long.class)
+                .setParameter("id", productId).getSingleResult();
+        guard.conflict(ordered > 0, "Este plato ya está en pedidos, así que no se puede eliminar. Desactívalo para que deje de venderse");
+        var photo = product.getImageUrl();
+        em.createQuery("delete from RecipeIngredient i where i.recipe.id in (select r.id from Recipe r where r.product.id = :id)")
+                .setParameter("id", productId).executeUpdate();
+        em.createQuery("delete from Recipe r where r.product.id = :id").setParameter("id", productId).executeUpdate();
+        em.createQuery("delete from BranchProduct x where x.product.id = :id").setParameter("id", productId).executeUpdate();
+        em.createQuery("delete from Product p where p.id = :id").setParameter("id", productId).executeUpdate();
+        em.clear();
+        dropPhoto(photo);
+    }
+
+    /** Borra el archivo cuando el cambio ya quedó guardado y ningún otro plato lo usa. */
+    private void dropPhoto(String url) {
+        if (!PhotoStore.owns(url)) return;
+        long used = em.createQuery("select count(p) from Product p where p.imageUrl = :url", Long.class)
+                .setParameter("url", url).getSingleResult();
+        if (used > 0) return;
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                photos.delete(url);
+            }
+        });
+    }
+
     record RecipePart(Long ingredientId, String name, String baseUnit, BigDecimal quantity) {}
     record RecipeEdit(Long businessId, Long branchId, List<Part> parts) {}
     record Copy(Long businessId, Long branchId, Long fromBranchId) {}
@@ -78,10 +150,14 @@ public class MenuDishController {
     @Transactional
     public void changeRecipe(@PathVariable Long productId, @RequestBody RecipeEdit edit) {
         guard.write(edit.businessId(), edit.branchId(), "CONFIGURAR");
-        var product = dish(productId, edit.businessId());
+        replaceRecipe(dish(productId, edit.businessId()), edit.parts());
+    }
+
+    private void replaceRecipe(Product product, List<Part> parts) {
+        var productId = product.getId();
         em.lock(product, LockModeType.PESSIMISTIC_WRITE);
         guard.check(product.getType() == ProductType.PREPARADO, "Solo los platos preparados llevan receta");
-        guard.check(edit.parts() != null && !edit.parts().isEmpty(), "Agrega insumos a la receta");
+        guard.check(parts != null && !parts.isEmpty(), "Agrega insumos a la receta");
         var current = currentRecipe(productId);
         Integer last = em.createQuery("select max(r.version) from Recipe r where r.product.id = :id", Integer.class)
                 .setParameter("id", productId).getSingleResult();
@@ -93,7 +169,7 @@ public class MenuDishController {
         }
         em.createQuery("select r from Recipe r where r.product.id = :id and r.active = true", Recipe.class)
                 .setParameter("id", productId).getResultList().forEach(Recipe::deactivate);
-        addParts(next, edit.parts());
+        addParts(next, parts);
     }
 
     /** Pone en este local los platos de otro local de la misma cevichería, con sus precios. No toca los que ya tiene. */

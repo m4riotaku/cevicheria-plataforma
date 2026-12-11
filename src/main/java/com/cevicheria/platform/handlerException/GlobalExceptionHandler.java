@@ -69,6 +69,9 @@ public class GlobalExceptionHandler
     @ExceptionHandler(org.hibernate.exception.ConstraintViolationException.class)
     public ResponseEntity<ApiError> handleConstraint(org.hibernate.exception.ConstraintViolationException ex)
     {
+        // 1451 en MariaDB: otros registros todavía apuntan a lo que se quiere borrar.
+        if (ex.getErrorCode() == 1451)
+            return error(HttpStatus.CONFLICT, "No se puede eliminar porque ya se usó en otros registros. Desactívalo para que deje de aparecer");
         String name = ex.getConstraintName() == null ? "" : ex.getConstraintName().toLowerCase();
         String message = name.contains("external_reference")
                 ? "Ese número de operación ya está registrado en otro pago"
