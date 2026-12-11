@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class OrdersServiceImpl implements OrdersService {
     private final OrdersSupport guard;
+    private final SalesTax salesTax;
     private final InventoryOperationService inventoryOperations;
     private final EntityManager em;
     private final CustomerOrderRepository orders;
@@ -229,7 +230,7 @@ public class OrdersServiceImpl implements OrdersService {
         line.changeUnitPrice(guard.money(configured.getPrice(), "precio"));
         line.changeSaleUnit(product.getSaleUnit());
         line.changePreparationNote(r.preparationNote());
-        line.changeTaxTreatmentCode(configured.getTaxTreatmentCode());
+        salesTax.assign(line);
         if (configured.getPreparationArea() != null) {
             guard.check(configured.getPreparationArea().isActive(), "Área de preparación inactiva");
             line.changePreparationArea(configured.getPreparationArea());
@@ -237,8 +238,7 @@ public class OrdersServiceImpl implements OrdersService {
         recipes.findFirstByBusinessIdAndProductIdAndActiveTrueOrderByVersionDesc(r.businessId(), r.productId())
                 .ifPresent(line::changeRecipe);
         if (order.getWaiter() != null) line.changeOriginalWaiter(order.getWaiter());
-        line.changeAmounts(guard.amount(line.getQuantity(), line.getUnitPrice()), BigDecimal.ZERO,
-                BigDecimal.ZERO, guard.amount(line.getQuantity(), line.getUnitPrice()));
+        SalesTax.price(line, guard.amount(line.getQuantity(), line.getUnitPrice()));
         items.saveAndFlush(line);
         recalculate(order);
         return itemView(line);
@@ -386,27 +386,17 @@ public class OrdersServiceImpl implements OrdersService {
     }
 
     private void recalculateLine(OrderItem line) {
-        BigDecimal subtotal = guard.amount(line.getQuantity(), line.getUnitPrice());
+        BigDecimal total = guard.amount(line.getQuantity(), line.getUnitPrice());
         for (OrderItemModifier modifier : modifiers.findByOrderItemIdOrderByIdAsc(line.getId())) {
-            subtotal = subtotal.add(guard.amount(line.getQuantity().multiply(modifier.getQuantity()), modifier.getUnitExtraPrice()));
+            total = total.add(guard.amount(line.getQuantity().multiply(modifier.getQuantity()), modifier.getUnitExtraPrice()));
         }
-        line.changeAmounts(subtotal, BigDecimal.ZERO, BigDecimal.ZERO, subtotal);
+        SalesTax.price(line, total);
     }
 
     private void recalculate(CustomerOrder order) {
-        BigDecimal subtotal = BigDecimal.ZERO;
-        BigDecimal discount = BigDecimal.ZERO;
-        BigDecimal tax = BigDecimal.ZERO;
-        for (OrderItem line : items.findByBusinessIdAndBranchIdAndOrderIdOrderByIdAsc(
-                order.getBusiness().getId(), order.getBranch().getId(), order.getId())) {
-            if (line.getStatus() != OrderItemStatus.ANULADO) {
-                subtotal = subtotal.add(line.getSubtotal());
-                discount = discount.add(line.getDiscount());
-                tax = tax.add(line.getTax());
-            }
-        }
-        BigDecimal fee = order.getDeliveryFee();
-        order.changeAmounts(subtotal, discount, tax, fee, subtotal.subtract(discount).add(tax).add(fee));
+        BigDecimal fee = em.createQuery("select d.deliveryFeeSnapshot from Delivery d where d.order.id = :id", BigDecimal.class)
+                .setParameter("id", order.getId()).getResultStream().findFirst().orElse(order.getDeliveryFee());
+        SalesTax.refresh(em, order, fee);
     }
 
     private void releaseTable(CustomerOrder order) {

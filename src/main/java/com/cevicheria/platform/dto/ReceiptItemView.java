@@ -9,5 +9,7 @@ public record ReceiptItemView(
         String unit,
         BigDecimal quantity,
         BigDecimal unitValue,
-        BigDecimal total
+        BigDecimal total,
+        String taxTreatmentCode,
+        BigDecimal taxRate
 ) {}
