@@ -44,6 +44,8 @@ El proyecto incluye Maven Wrapper. En Windows, `./mvnw.cmd clean package` genera
 
 Caja consulta DNI y RUC mediante APIsPerú. Configure `APISPERU_TOKEN` en el entorno del proceso Java y reinicie el servicio. La consulta requiere el permiso de facturación de la sucursal y permite continuar con ingreso manual cuando el proveedor no responde.
 
+La misma clave sirve para dos consultas más: `GET /document-lookup/company?number=` (RUC, solo el superadministrador, al registrar una cevichería) y `GET /document-lookup/person?businessId=&number=` (DNI, solo el dueño, al registrar personal). Si la consulta falla, los datos se escriben a mano. `APISPERU_URL` permite usar otra dirección en las pruebas.
+
 Antes de desplegar esta versión, ejecute [la migración de aceptación de términos](sql/20261204_operacion.sql) en la base de la plataforma. Cada usuario registra la versión aceptada una vez.
 
 ### IGV de las ventas

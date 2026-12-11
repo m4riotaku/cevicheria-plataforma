@@ -124,6 +124,16 @@ public class BillingSupport {
         access.requireBusinessPermission(businessId, "CONFIGURAR");
     }
 
+    /** Superadministrador de la plataforma. */
+    public void platform() {
+        access.requireSuperAdmin();
+    }
+
+    /** Dueño del negocio: quien registra empleados. */
+    public void owner(Long businessId) {
+        access.requireBusinessOwner(businessId);
+    }
+
     public Long userId() {
         return access.currentUserId();
     }
