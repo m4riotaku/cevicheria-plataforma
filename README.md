@@ -48,6 +48,10 @@ La misma clave sirve para dos consultas más: `GET /document-lookup/company?numb
 
 Antes de desplegar esta versión, ejecute [la migración de aceptación de términos](sql/20261204_operacion.sql) en la base de la plataforma. Cada usuario registra la versión aceptada una vez.
 
+### Fotos de platos
+
+`POST /menu/photos?businessId=&branchId=` recibe la imagen en el cuerpo (JPG, PNG o WebP, hasta 2 MB) y devuelve su dirección, que se guarda en el plato; también se acepta una dirección `https://` externa. Los archivos quedan en `PHOTOS_DIR` (por defecto, `cevichavo-fotos` en la carpeta del usuario que ejecuta Java). Inclúyala en las copias de seguridad: no está en la base de datos.
+
 ### IGV de las ventas
 
 El precio de la carta incluye el IGV y el sistema lo separa según la ubicación de los locales y la tasa que declara el negocio. Antes de desplegar, ejecute [la migración del IGV](sql/20261210_igv.sql). Solo crea las tablas que falten. Las tasas están en `SalesTax` y las zonas exoneradas en `AmazonZone`.

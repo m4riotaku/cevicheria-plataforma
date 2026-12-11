@@ -16,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 public class CategoryServiceImpl implements CategoryService {
 
     private final CategoryRepository categoryRepository;
+    private final jakarta.persistence.EntityManager em;
 
     @Override
     public List<Category> getAllByBusiness(Long businessId) {
@@ -47,7 +48,8 @@ public class CategoryServiceImpl implements CategoryService {
         if (category.getName() != null) {
             current.changeName(category.getName());
         }
-        if (category.getType() != null) {
+        if (category.getType() != null && category.getType() != current.getType()) {
+            if (used(id)) throw new com.cevicheria.platform.handlerException.ResourceConflictException("Esta categoría ya se usa; no se puede cambiar su tipo");
             current.changeType(category.getType());
         }
         if (category.isActive()) {
@@ -61,5 +63,10 @@ public class CategoryServiceImpl implements CategoryService {
     @Override
     public void deleteById(Long id) {
         categoryRepository.delete(getById(id));
+    }
+
+    private boolean used(Long id) {
+        return em.createQuery("select count(p) from Product p where p.category.id = :id", Long.class).setParameter("id", id).getSingleResult() > 0
+                || em.createQuery("select count(i) from Ingredient i where i.category.id = :id", Long.class).setParameter("id", id).getSingleResult() > 0;
     }
 }

@@ -33,6 +33,8 @@ public class SecurityConfiguration
                         // llega al cliente como 401 y el frontend cierra la sesión del usuario.
                         .requestMatchers("/error")
                         .permitAll()
+                        .requestMatchers(HttpMethod.GET, "/menu/photos/*")
+                        .permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**")
                         .permitAll()
                         .anyRequest().authenticated())

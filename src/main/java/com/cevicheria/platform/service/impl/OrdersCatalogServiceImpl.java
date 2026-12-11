@@ -4,6 +4,7 @@ import com.cevicheria.platform.dto.*;
 import com.cevicheria.platform.model.*;
 import com.cevicheria.platform.model.enums.DiningTableStatus;
 import com.cevicheria.platform.model.enums.KdsSortOrder;
+import com.cevicheria.platform.model.enums.OrderItemStatus;
 import com.cevicheria.platform.model.id.PreparationAreaKdsSettingId;
 import com.cevicheria.platform.repository.*;
 import com.cevicheria.platform.service.OrdersCatalogService;
@@ -68,7 +69,24 @@ public class OrdersCatalogServiceImpl implements OrdersCatalogService {
     @Override @Transactional
     public void deactivateArea(Long businessId, Long branchId, Long id) {
         guard.write(businessId, branchId, "CONFIGURAR");
-        localArea(businessId, branchId, id).deactivate();
+        PreparationArea area = localArea(businessId, branchId, id);
+        long pending = em.createQuery("select count(i) from OrderItem i where i.preparationArea.id = :id and i.status in :open", Long.class)
+                .setParameter("id", id).setParameter("open", List.of(OrderItemStatus.CONFIRMADO, OrderItemStatus.PREPARANDO)).getSingleResult();
+        guard.conflict(pending > 0, "Hay comandas pendientes en esta área. Termínalas antes de desactivarla");
+        long dishes = em.createQuery("select count(distinct x.product.id) from BranchProduct x where x.preparationArea.id = :id and x.product.active = true", Long.class)
+                .setParameter("id", id).getSingleResult();
+        guard.conflict(dishes > 0, (dishes == 1 ? "1 plato se prepara" : dishes + " platos se preparan") + " en esta área. Cambia su área desde Carta antes de desactivarla");
+        area.deactivate();
+    }
+
+    /** Solo un área que nunca se usó; si tiene platos o pedidos, la base de datos lo impide. */
+    @Override @Transactional
+    public void deleteArea(Long businessId, Long branchId, Long id) {
+        guard.write(businessId, branchId, "CONFIGURAR");
+        PreparationArea area = localArea(businessId, branchId, id);
+        settings.findById(new PreparationAreaKdsSettingId(businessId, branchId, id)).ifPresent(em::remove);
+        em.remove(area);
+        em.flush();
     }
 
     @Override
