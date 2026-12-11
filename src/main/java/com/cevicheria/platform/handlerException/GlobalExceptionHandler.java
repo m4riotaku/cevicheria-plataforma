@@ -59,6 +59,8 @@ public class GlobalExceptionHandler
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ApiError> handleIntegrityConflict(DataIntegrityViolationException ex)
     {
+        if (ex.getCause() instanceof org.hibernate.exception.ConstraintViolationException cause)
+            return handleConstraint(cause);
         return error(HttpStatus.CONFLICT,
                 "La operación entra en conflicto con registros relacionados o valores duplicados");
     }
@@ -72,7 +74,11 @@ public class GlobalExceptionHandler
                 ? "Ese número de operación ya está registrado en otro pago"
                 : name.contains("operation_key") || name.contains("application_key")
                 ? "Esta operación ya se registró; actualiza la pantalla"
-                : "La operación entra en conflicto con un registro existente";
+                : name.endsWith("_document_type_document_number")
+                ? "Ese número de documento ya está registrado en tu cevichería"
+                : name.endsWith("_business_id_name")
+                ? "Ese nombre ya se usa en tu cevichería. Si es de otro local, agrégale el nombre del local"
+                : "La operación entra en conflicto con registros relacionados o valores duplicados";
         return error(HttpStatus.CONFLICT, message);
     }
 

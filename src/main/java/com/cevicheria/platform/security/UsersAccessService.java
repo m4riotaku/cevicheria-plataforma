@@ -191,6 +191,13 @@ public class UsersAccessService
         requireBranchPermission(businessId, branchId, "CONFIGURAR");
     }
 
+    /** Empleado vinculado a la cuenta que inició sesión, o null si no tiene. */
+    public Long currentEmployeeId(Long businessId)
+    {
+        return membership(businessId).filter(UserBusiness::isActive).map(UserBusiness::getEmployee)
+                .map(com.cevicheria.platform.model.Employee::getId).orElse(null);
+    }
+
     private Optional<UserBusiness> membership(Long businessId)
     {
         return userBusinesses.findByBusinessIdAndUserAccountId(businessId, currentUserId());

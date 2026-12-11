@@ -73,6 +73,10 @@ public class ProductServiceImpl implements ProductService {
             throw new com.cevicheria.platform.handlerException.ResourceConflictException(
                     "Ya existe un producto con el código indicado en el negocio");
         }
+        if (request.name() != null && productRepository.existsByBusinessIdAndNameIgnoreCase(request.businessId(), request.name().trim())) {
+            throw new com.cevicheria.platform.handlerException.ResourceConflictException(
+                    "Ya existe un plato llamado " + request.name().trim() + " en tu cevichería. Si es de otro local, tráelo desde Carta");
+        }
 
         Category category = getCategory(request.categoryId(), business);
         Ingredient directIngredient = getIngredient(request.directIngredientId(), business);

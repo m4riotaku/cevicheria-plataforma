@@ -21,5 +21,7 @@ public interface InventoryBalanceService {
 
     InventoryBalance update(Long id, InventoryBalance balance);
 
+    InventoryBalance changeMinimum(Long id, java.math.BigDecimal value);
+
     void deleteById(Long id);
 }
