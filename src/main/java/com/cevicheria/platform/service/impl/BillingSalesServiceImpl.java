@@ -237,7 +237,9 @@ public class BillingSalesServiceImpl implements BillingSalesService {
         if (v.getOrderBill() == null) {
             v.changeAmounts(subtotal, discount, tax, BigDecimal.ZERO, sum);
         } else {
-            guard.check(sum.add(v.getDeliveryFee()).compareTo(v.getTotal()) == 0,
+            // El IGV del comprobante incluye el del envío, que no es un detalle.
+            guard.check(subtotal.compareTo(v.getSubtotal()) == 0 && discount.compareTo(v.getDiscount()) == 0
+                            && tax.compareTo(v.getTax()) <= 0,
                     "El total de los detalles no coincide con el comprobante");
         }
         validateBuyer(v);
@@ -332,10 +334,11 @@ public class BillingSalesServiceImpl implements BillingSalesService {
                     "receipt", receipt.getId(), "billItem", billItem.getId());
             guard.conflict(duplicated > 0, "Ese detalle ya fue registrado en el comprobante");
             item.assignBillItem(billItem);
+            item.changeTaxRate(billItem.getOrderItem().getTaxRate());
+            if (billItem.getOrderItem().getTaxRate() != null)
+                item.changeTaxTreatmentCode(billItem.getOrderItem().getTaxTreatmentCode());
         }
         if (r.unitValue() != null) item.changeUnitValue(r.unitValue());
-        if (r.taxRate() != null) item.changeTaxRate(r.taxRate());
-        if (r.taxTreatmentCode() != null) item.changeTaxTreatmentCode(r.taxTreatmentCode());
         item.changeAmounts(r.subtotal(), r.discount(), r.tax(), r.total());
         em.persist(item);
         em.flush();
@@ -352,7 +355,7 @@ public class BillingSalesServiceImpl implements BillingSalesService {
     }
     private ReceiptItemView receiptItemView(SalesReceiptItem v) {
         return new ReceiptItemView(v.getId(), v.getSalesReceipt().getId(), v.getDescription(),
-                v.getUnit(), v.getQuantity(), v.getUnitValue(), v.getTotal());
+                v.getUnit(), v.getQuantity(), v.getUnitValue(), v.getTotal(), v.getTaxTreatmentCode(), v.getTaxRate());
     }
 
     @Override

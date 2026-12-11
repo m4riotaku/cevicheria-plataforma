@@ -65,6 +65,15 @@ public class InventoryBalanceServiceImpl implements InventoryBalanceService {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional
+    public InventoryBalance changeMinimum(Long id, java.math.BigDecimal value) {
+        if (value.signum() < 0) throw new com.cevicheria.platform.handlerException.BadRequestException("El mínimo no puede ser negativo");
+        InventoryBalance current = getById(id);
+        current.changeMinimumStock(value);
+        return balanceRepository.save(current);
+    }
+
+    @Override
     public void deleteById(Long id) {
         balanceRepository.delete(getById(id));
     }

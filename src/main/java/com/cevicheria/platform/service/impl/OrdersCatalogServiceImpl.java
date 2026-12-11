@@ -47,7 +47,7 @@ public class OrdersCatalogServiceImpl implements OrdersCatalogService {
         area.changePrinterDestination(r.printerDestination());
         long count = areas.findByBusinessId(r.businessId()).stream()
                 .filter(a -> a.getName().equalsIgnoreCase(area.getName())).count();
-        guard.conflict(count > 0, "Ya existe un área con este nombre");
+        guard.conflict(count > 0, "Ya existe un área con ese nombre en tu cevichería. Si es de otro local, agrégale el nombre del local");
         return areaView(areas.saveAndFlush(area));
     }
 
@@ -58,7 +58,7 @@ public class OrdersCatalogServiceImpl implements OrdersCatalogService {
         PreparationArea area = localArea(r.businessId(), r.branchId(), id);
         guard.conflict(areas.findByBusinessId(r.businessId()).stream()
                 .anyMatch(a -> !a.getId().equals(id) && a.getName().equalsIgnoreCase(r.name())),
-                "Ya existe un área con este nombre");
+                "Ya existe un área con ese nombre en tu cevichería. Si es de otro local, agrégale el nombre del local");
         area.changeName(r.name());
         area.changePrinterDestination(r.printerDestination());
         area.activate();

@@ -76,7 +76,7 @@ public class DeliveryServiceImpl implements DeliveryService {
             throw new BadRequestException("El envío debe crearse pendiente o asignado");
         DeliveryZone deliveryZone = require(DeliveryZone.class, request.deliveryZoneId());
         if (!deliveryZone.isActive()) throw new BadRequestException("La zona de delivery está inactiva");
-        if (order.getSubtotal().subtract(order.getDiscount()).compareTo(deliveryZone.getMinimumOrderAmount()) < 0)
+        if (order.getTotal().subtract(order.getDeliveryFee()).compareTo(deliveryZone.getMinimumOrderAmount()) < 0)
             throw new BadRequestException("El pedido no alcanza el importe mínimo de la zona de delivery");
         Delivery current = new Delivery(business, branch, order, deliveryZone, request.driverName(), request.address(), request.estimatedMinutes());
         current.changeDeliveryFeeSnapshot(request.deliveryFeeSnapshot() == null ? deliveryZone.getFee() : request.deliveryFeeSnapshot());
@@ -171,8 +171,7 @@ public class DeliveryServiceImpl implements DeliveryService {
 
     private void synchronizeFee(Delivery delivery) {
         CustomerOrder order = delivery.getOrder();
-        order.changeAmounts(order.getSubtotal(), order.getDiscount(), order.getTax(), delivery.getDeliveryFeeSnapshot(),
-                order.getSubtotal().subtract(order.getDiscount()).add(order.getTax()).add(delivery.getDeliveryFeeSnapshot()));
+        SalesTax.refresh(entityManager, order, delivery.getDeliveryFeeSnapshot());
     }
 
     private void validateTransition(Delivery current, DeliveryStatus target) {

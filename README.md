@@ -46,6 +46,10 @@ Caja consulta DNI y RUC mediante APIsPerú. Configure `APISPERU_TOKEN` en el ent
 
 Antes de desplegar esta versión, ejecute [la migración de aceptación de términos](sql/20261204_operacion.sql) en la base de la plataforma. Cada usuario registra la versión aceptada una vez.
 
+### IGV de las ventas
+
+El precio de la carta incluye el IGV y el sistema lo separa según la ubicación de los locales y la tasa que declara el negocio. Antes de desplegar, ejecute [la migración del IGV](sql/20261210_igv.sql). Solo crea las tablas que falten. Las tasas están en `SalesTax` y las zonas exoneradas en `AmazonZone`.
+
 ### Despliegue en cPanel
 
 La rama de despliegue es `development`. El webhook verifica la firma de GitHub y llama a `/home/cevicherias/private/deploy.sh`. cPanel utiliza esa misma entrada. Instale `scripts/deploy-entrypoint.sh` como el script privado, conservando antes una copia del anterior. Esa entrada actualiza `development` con avance rápido y ejecuta `scripts/deploy-vps.sh`. El arranque se realiza mediante `/home/cevicherias/start.sh`, que carga `/home/cevicherias/private/application.yaml`.

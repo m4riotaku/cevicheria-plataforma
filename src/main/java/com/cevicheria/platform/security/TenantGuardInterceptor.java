@@ -53,6 +53,7 @@ public class TenantGuardInterceptor implements HandlerInterceptor
             rule("^/businesses(/(active|\\d+))?/?$", Business.class, MEMBER, CATALOG, true),
             rule("^/branches(/.*)?$", Branch.class, MEMBER, CATALOG, true),
             rule("^/business-configurations(/.*)?$", null, MEMBER, CATALOG, true),
+            rule("^/sales-tax/business/?$", null, MEMBER, CATALOG, true),
             rule("^/branch-configurations(/.*)?$", null, MEMBER, CATALOG, false),
             rule("^/branch-opening-hours(/.*)?$", null, MEMBER, CATALOG, false),
             rule("^/branch-products(/.*)?$", BranchProduct.class, MEMBER, CATALOG, false),
@@ -142,6 +143,8 @@ public class TenantGuardInterceptor implements HandlerInterceptor
             Pattern.compile("^/order-consumptions(/.*)?$"));
     // En un lote solo se corrige el vencimiento o se bloquea/desbloquea (la cantidad no).
     private static final Pattern BATCH_EDIT = Pattern.compile("^/inventory-batches/\\d+$");
+    // Del saldo solo se fija el stock mínimo (alerta de reposición); la cantidad y el costo no.
+    private static final Pattern MINIMUM_EDIT = Pattern.compile("^/inventory-balances/\\d+/minimum$");
 
     private final UsersAccessService access;
     private final EntityManager em;
@@ -178,7 +181,7 @@ public class TenantGuardInterceptor implements HandlerInterceptor
 
         boolean write = !("GET".equals(method) || "HEAD".equals(method));
         if (write && LEDGER.stream().anyMatch(l -> l.matcher(path).matches())
-                && !("PUT".equals(method) && BATCH_EDIT.matcher(path).matches()))
+                && !("PUT".equals(method) && (BATCH_EDIT.matcher(path).matches() || MINIMUM_EDIT.matcher(path).matches())))
             throw new ForbiddenOperationException("El inventario solo cambia con compras, ventas, anulaciones o mermas registradas; "
                     + "no se editan saldos, movimientos ni lotes directamente");
         boolean superAdmin = access.isSuperAdmin();

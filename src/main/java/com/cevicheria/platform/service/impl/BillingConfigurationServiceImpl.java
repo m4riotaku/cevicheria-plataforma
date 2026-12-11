@@ -149,7 +149,18 @@ public class BillingConfigurationServiceImpl implements BillingConfigurationServ
         guard.required(r, "request");
         guard.write(r.businessId(), r.branchId(), "CONFIGURAR");
         ReceiptSeries v = new ReceiptSeries(guard.business(r.businessId()),
-                guard.branch(r.businessId(), r.branchId()), r.type(), r.series());
+                guard.branch(r.businessId(), r.branchId()), r.type(), "-");
+        // Los locales comparten RUC, así que cada uno necesita su propia serie.
+        var taken = guard.byBusiness(ReceiptSeries.class, r.businessId()).stream()
+                .filter(x -> x.getType().equals(v.getType())).map(x -> x.getSeries().toUpperCase()).toList();
+        String code = r.series();
+        if (code == null || code.isBlank()) {
+            guard.check(v.getType().equals("BOLETA") || v.getType().equals("FACTURA"), "Indica el código de la serie");
+            int n = 1;
+            do code = "%s%03d".formatted(v.getType().substring(0, 1), n++); while (taken.contains(code));
+        }
+        guard.conflict(taken.contains(code.trim().toUpperCase()), "La serie " + code.trim() + " ya se usa en tu cevichería; elige otra");
+        v.changeSeries(code);
         if (Boolean.FALSE.equals(r.active())) v.deactivate();
         em.persist(v);
         em.flush();

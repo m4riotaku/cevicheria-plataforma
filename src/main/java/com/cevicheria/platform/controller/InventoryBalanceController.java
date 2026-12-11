@@ -37,6 +37,12 @@ public class InventoryBalanceController {
     @PutMapping("/{id}")
     public InventoryBalance update(@PathVariable Long id, @RequestBody InventoryBalance balance) { return balanceService.update(id, balance); }
 
+    /** Solo el mínimo: no toca la cantidad ni el costo. */
+    @PutMapping("/{id}/minimum")
+    public InventoryBalance changeMinimum(@PathVariable Long id, @RequestParam java.math.BigDecimal value) {
+        return balanceService.changeMinimum(id, value);
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) { balanceService.deleteById(id); return ResponseEntity.noContent().build(); }
 }

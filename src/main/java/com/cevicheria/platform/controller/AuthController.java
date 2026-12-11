@@ -31,6 +31,13 @@ public class AuthController
         return authService.me();
     }
 
+    /** El empleado de la sesión: sus pedidos, turnos y cobros se proponen a su nombre. */
+    @GetMapping("/auth/employee")
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public java.util.Map<String, Long> employee(@RequestParam Long businessId) {
+        return java.util.Collections.singletonMap("employeeId", access.currentEmployeeId(businessId));
+    }
+
     @GetMapping("/auth/consent")
     public boolean consent() {
         return jdbc.queryForObject("select count(*) from user_terms_acceptance where user_id = ? and version = ?", Integer.class,
