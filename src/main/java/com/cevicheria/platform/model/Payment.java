@@ -235,13 +235,13 @@ public class Payment {
 
     private void changeTip(BigDecimal value) {
         if (value != null && value.abs().compareTo(new BigDecimal("9999999999999999.99")) > 0) {
-            throw new InvalidEntityDataException("El tip supera el máximo permitido");
+            throw new InvalidEntityDataException("La propina supera el máximo permitido");
         }
         if (value != null && value.stripTrailingZeros().scale() > 2) {
-            throw new InvalidEntityDataException("El tip no admite más de 2 decimales");
+            throw new InvalidEntityDataException("La propina no admite más de 2 decimales");
         }
         if (value != null && value.signum() < 0) {
-            throw new InvalidEntityDataException("El tip no puede ser negativo");
+            throw new InvalidEntityDataException("La propina no puede ser negativa");
         }
         this.tip = value;
     }

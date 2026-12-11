@@ -46,16 +46,19 @@ public class BillingSalesServiceImpl implements BillingSalesService {
         return billView(guard.local(OrderBill.class, id, b, br,
                 OrderBill::getBusiness, OrderBill::getBranch));
     }
-    @Override @Transactional
+    @Override @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public BillView createBill(BillRequest r) {
         guard.required(r, "request");
         guard.write(r.businessId(), r.branchId(), "COBRAR");
         CustomerOrder order = guard.local(CustomerOrder.class, r.orderId(), r.businessId(), r.branchId(),
                 CustomerOrder::getBusiness, CustomerOrder::getBranch);
-        em.lock(order, LockModeType.PESSIMISTIC_WRITE);
+        em.refresh(order, LockModeType.PESSIMISTIC_WRITE);
         guard.check(order.getStatus() != OrderStatus.ABIERTO && order.getStatus() != OrderStatus.SOLICITADO
                         && order.getStatus() != OrderStatus.ANULADO && order.getStatus() != OrderStatus.CERRADO,
                 "Confirma el pedido antes de generar la cuenta");
+        guard.check(guard.count("select count(i) from OrderItem i where i.order.id = :id and i.status = :status",
+                        "id", order.getId(), "status", OrderItemStatus.PENDIENTE) == 0,
+                "Hay platos agregados sin enviar a cocina. Envíalos o quítalos antes de cobrar");
         if (order.getSalesChannel() == SalesChannel.DELIVERY) {
             Long shipments = em.createQuery("select count(d) from Delivery d where d.order.id = :id", Long.class)
                     .setParameter("id", order.getId()).getSingleResult();
@@ -67,7 +70,7 @@ public class BillingSalesServiceImpl implements BillingSalesService {
                 "id", order.getId(), "status", OrderBillStates.ANULADA);
         guard.conflict(existing > 0, "El pedido ya tiene una cuenta no anulada; la división queda pendiente para una versión posterior");
         OrderBill bill = new OrderBill(guard.business(r.businessId()),
-                guard.branch(r.businessId(), r.branchId()), order, r.number());
+                guard.branch(r.businessId(), r.branchId()), order, freeNumber(order, r.number()));
         if (r.name() != null) bill.changeName(r.name());
         Customer customer = r.customerId() == null ? order.getCustomer() : guard.require(Customer.class, r.customerId());
         if (customer != null) {
@@ -79,6 +82,12 @@ public class BillingSalesServiceImpl implements BillingSalesService {
         em.persist(bill);
         em.flush();
         return billView(bill);
+    }
+    /** Las cuentas anuladas conservan su número: la siguiente toma el que sigue. */
+    private Integer freeNumber(CustomerOrder order, Integer wanted) {
+        Integer last = em.createQuery("select max(b.number) from OrderBill b where b.order.id = :id", Integer.class)
+                .setParameter("id", order.getId()).getSingleResult();
+        return last == null || wanted > last ? wanted : last + 1;
     }
     @Override @Transactional
     public void cancelBill(Long b, Long br, Long id) {

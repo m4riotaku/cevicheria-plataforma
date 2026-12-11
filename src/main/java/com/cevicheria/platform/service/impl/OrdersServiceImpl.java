@@ -74,6 +74,7 @@ public class OrdersServiceImpl implements OrdersService {
                 "Solo pedidos de mesa pueden seleccionar una mesa");
         CustomerOrder order = new CustomerOrder(business, branch, number, key, r.salesChannel(), java.time.LocalDateTime.now());
         order.changeStatus(OrderStatus.ABIERTO);
+        phone(r.contactPhone());
         applyOrderDetails(order, r.customerId(), r.guestCount(), r.contactName(), r.contactPhone(), r.deliveryAddress(), r.notes());
         if (r.waiterId() != null) order.changeWaiter(guard.employee(r.businessId(), r.branchId(), r.waiterId()));
         if (r.tableId() != null) {
@@ -96,28 +97,30 @@ public class OrdersServiceImpl implements OrdersService {
         guard.write(b, br, "PEDIDOS");
         CustomerOrder order = localOrder(b, br, id);
         editable(order);
+        if (!Objects.equals(r.contactPhone(), order.getContactPhone())) phone(r.contactPhone());
         applyOrderDetails(order, r.customerId(), r.guestCount(), r.contactName(),
                 r.contactPhone(), r.deliveryAddress(), r.notes());
         return view(order);
     }
 
-    @Override @Transactional
+    /** Envía a cocina lo que aún no se envió: la primera comanda o una ronda adicional. */
+    @Override @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public OrdersView confirm(Long b, Long br, Long id) {
         guard.write(b, br, "PEDIDOS");
         CustomerOrder order = localOrder(b, br, id);
-        em.lock(order, LockModeType.PESSIMISTIC_WRITE);
-        editable(order);
+        openForItems(order);
         List<OrderItem> lines = items.findByBusinessIdAndBranchIdAndOrderIdOrderByIdAsc(b, br, id).stream()
-                .filter(i -> i.getStatus() != OrderItemStatus.ANULADO).toList();
-        guard.check(!lines.isEmpty(), "Agrega al menos un producto antes de confirmar");
+                .filter(i -> i.getStatus() == OrderItemStatus.PENDIENTE).toList();
+        guard.check(!lines.isEmpty(), "Agrega al menos un producto antes de enviarlo a cocina");
         for (OrderItem line : lines) {
-            guard.check(line.getStatus() == OrderItemStatus.PENDIENTE, "Solo se pueden confirmar detalles pendientes");
             line.changeStatus(OrderItemStatus.CONFIRMADO);
             line.changeConfirmedAt(java.time.LocalDateTime.now());
             createRecipeSnapshot(b, br, line);
         }
-        inventoryOperations.consumeOrder(order);
-        order.changeStatus(OrderStatus.CONFIRMADO);
+        boolean first = order.getStatus() == OrderStatus.ABIERTO;
+        inventoryOperations.consumeOrder(order, lines, first ? "VENTA:" + id : "VENTA:" + id + ":" + lines.getFirst().getId());
+        if (first) order.changeStatus(OrderStatus.CONFIRMADO);
+        else if (order.getStatus() != OrderStatus.CONFIRMADO) order.changeStatus(OrderStatus.PREPARANDO);
         return view(order);
     }
 
@@ -175,7 +178,7 @@ public class OrdersServiceImpl implements OrdersService {
             guard.write(b, br, "CONFIGURAR");
             guard.check(reason != null, "Indica el motivo de la anulación");
         }
-        cancelUnpaidBill(order);
+        cancelUnpaidBill(order, "El pedido ya tiene cobros registrados; no se puede anular");
         List<OrderItem> lines = items.findByBusinessIdAndBranchIdAndOrderIdOrderByIdAsc(b, br, id);
         // Lo que la cocina no empezó vuelve al inventario; lo ya preparado queda como merma.
         List<Long> notStarted = lines.stream().filter(l -> l.getStatus() == OrderItemStatus.CONFIRMADO).map(OrderItem::getId).toList();
@@ -210,12 +213,12 @@ public class OrdersServiceImpl implements OrdersService {
         return itemView(localItem(b, br, id));
     }
 
-    @Override @Transactional
+    @Override @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public OrdersItemView addItem(OrdersItemRequest r) {
         guard.check(r != null, "Solicitud obligatoria");
         guard.write(r.businessId(), r.branchId(), "PEDIDOS");
         CustomerOrder order = localOrder(r.businessId(), r.branchId(), r.orderId());
-        editable(order);
+        openForItems(order);
         Product product = guard.require(Product.class, r.productId());
         guard.businessScope(product.getBusiness(), r.businessId());
         guard.check(product.isActive(), "El producto está inactivo");
@@ -244,12 +247,13 @@ public class OrdersServiceImpl implements OrdersService {
         return itemView(line);
     }
 
-    @Override @Transactional
+    @Override @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public OrdersItemView updateItem(Long b, Long br, Long id, OrdersItemUpdateRequest r) {
         guard.check(r != null, "Solicitud obligatoria");
         guard.write(b, br, "PEDIDOS");
         OrderItem line = localItem(b, br, id);
-        editable(line.getOrder());
+        openForItems(line.getOrder());
+        em.refresh(line);
         guard.check(line.getStatus() == OrderItemStatus.PENDIENTE, "El detalle ya fue confirmado o anulado");
         line.changeQuantity(r.quantity());
         line.changePreparationNote(r.preparationNote());
@@ -258,11 +262,12 @@ public class OrdersServiceImpl implements OrdersService {
         return itemView(line);
     }
 
-    @Override @Transactional
+    @Override @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public void cancelItem(Long b, Long br, Long id) {
         guard.write(b, br, "PEDIDOS");
         OrderItem line = localItem(b, br, id);
-        editable(line.getOrder());
+        openForItems(line.getOrder());
+        em.refresh(line);
         guard.check(line.getStatus() == OrderItemStatus.PENDIENTE, "El detalle ya fue confirmado o anulado");
         line.changeStatus(OrderItemStatus.ANULADO);
         recalculate(line.getOrder());
@@ -354,9 +359,35 @@ public class OrdersServiceImpl implements OrdersService {
                 "Delivery requiere dirección y teléfono");
     }
 
+    private void phone(String value) {
+        guard.check(value == null || value.isBlank()
+                        || (value.matches("[0-9+() .-]+") && value.replaceAll("[^0-9]", "").matches("[0-9]{6,15}")),
+                "El teléfono debe tener solo números, entre 6 y 15 dígitos");
+    }
+
     private void editable(CustomerOrder order) {
         guard.check(order.getStatus() == OrderStatus.ABIERTO, "Solo pueden modificarse pedidos abiertos");
         assertNotBilled(order);
+    }
+
+    /**
+     * Admite platos mientras el pedido siga en el local. Si alguien abrió «Cobrar» sin registrar pagos,
+     * esa cuenta quedó corta: se anula y se vuelve a generar al cobrar.
+     */
+    private void openForItems(CustomerOrder order) {
+        em.refresh(order, LockModeType.PESSIMISTIC_WRITE);
+        OrderStatus status = order.getStatus();
+        boolean served = status == OrderStatus.ENTREGADO;
+        guard.check(status == OrderStatus.ABIERTO || status == OrderStatus.CONFIRMADO || status == OrderStatus.PREPARANDO
+                        || status == OrderStatus.LISTO || (served && order.getSalesChannel() == SalesChannel.MESA),
+                served ? "El pedido ya se entregó. Abre uno nuevo para agregar platos" : "Este pedido ya no admite cambios");
+        if (order.getSalesChannel() == SalesChannel.DELIVERY) {
+            Long gone = em.createQuery("select count(d) from Delivery d where d.order.id = :id and d.status in :gone", Long.class)
+                    .setParameter("id", order.getId())
+                    .setParameter("gone", List.of(DeliveryStatus.EN_RUTA, DeliveryStatus.ENTREGADO)).getSingleResult();
+            guard.conflict(gone > 0, "El envío ya salió. Abre un pedido nuevo para agregar platos");
+        }
+        cancelUnpaidBill(order, "El pedido ya tiene cobros registrados. Abre uno nuevo para agregar platos");
     }
 
     private void assertNotBilled(CustomerOrder order) {
@@ -366,7 +397,7 @@ public class OrdersServiceImpl implements OrdersService {
     }
 
     /** Abrir «Cobrar» ya genera la cuenta: si el cliente se fue sin pagar, se anula junto con el pedido. */
-    private void cancelUnpaidBill(CustomerOrder order) {
+    private void cancelUnpaidBill(CustomerOrder order, String paidMessage) {
         List<OrderBill> bills = em.createQuery("select b from OrderBill b where b.order.id = :id and b.status <> :status", OrderBill.class)
                 .setParameter("id", order.getId()).setParameter("status", OrderBillStates.ANULADA)
                 .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
@@ -374,7 +405,7 @@ public class OrdersServiceImpl implements OrdersService {
             Long applied = em.createQuery("select count(a) from PaymentApplication a where a.orderBill.id = :id and a.status = :status", Long.class)
                     .setParameter("id", bill.getId()).setParameter("status", PaymentApplicationStates.APLICADA).getSingleResult();
             guard.conflict(bill.getStatus() != OrderBillStates.ABIERTA || applied > 0,
-                    "El pedido ya tiene cobros registrados; no se puede anular");
+                    paidMessage);
             bill.changeStatus(OrderBillStates.ANULADA);
         }
     }

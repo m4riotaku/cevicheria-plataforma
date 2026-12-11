@@ -24,7 +24,7 @@ public interface InventoryOperationService {
     void deleteById(Long id);
     void receivePurchase(Purchase purchase);
 
-    void consumeOrder(CustomerOrder order);
+    void consumeOrder(CustomerOrder order, java.util.List<com.cevicheria.platform.model.OrderItem> lines, String key);
 
     /**
      * Devuelve al inventario lo que se descontó para los detalles indicados de un pedido

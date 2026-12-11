@@ -31,8 +31,11 @@ public class SecurityConfiguration
                         .permitAll()
                         // La página de error interna no debe exigir sesión: si lo hace, un error 500
                         // llega al cliente como 401 y el frontend cierra la sesión del usuario.
-                        .requestMatchers("/error")
+                        // Solo el reenvío interno: abrir /error a mano respondía un 500 sin sentido.
+                        .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ERROR)
                         .permitAll()
+                        .requestMatchers("/error")
+                        .denyAll()
                         .requestMatchers(HttpMethod.GET, "/menu/photos/*")
                         .permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**")

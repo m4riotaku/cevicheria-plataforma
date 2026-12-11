@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.cevicheria.platform.handlerException.InvalidEntityDataException;
 import com.cevicheria.platform.model.enums.OrderItemDestination;
 import com.cevicheria.platform.model.enums.OrderItemStatus;
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -81,6 +82,7 @@ public class OrderItem {
 
     private BigDecimal total = new BigDecimal("0.00");
 
+    @Column(precision = 7, scale = 4)
     private BigDecimal taxRate;
 
     private String taxTreatmentCode;
